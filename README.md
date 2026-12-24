@@ -1,0 +1,70 @@
+# Pi Roam Desktop
+
+Desktop shell for [Pi Roam](https://github.com/earendil-works/pi) in Tauri. It wraps your Pi Roam server URL and embeds a Tailscale node (tsnet), so the app connects to your Pi over your tailnet without the Tailscale VPN app running on the machine. All traffic stays end to end between you and your Pi; no relay server sits in the middle.
+
+The app is a thin native webview: all UI and logic stay in Pi Roam on the server.
+
+## Install
+
+Download the installer or bundle for your platform from [releases](https://github.com/EstebanForge/pi-roam-desktop/releases/latest).
+
+## First run
+
+The setup screen asks for:
+
+| Field | Default | What it does |
+| --- | --- | --- |
+| Tailscale address | empty | MagicDNS name of the machine running Pi Roam, e.g. `yourbox.your-tailnet.ts.net`, or its full HTTPS URL |
+| Port | `48444` | The HTTPS port `tailscale serve` uses for Pi Roam |
+| Device name | `pi-roam-<computer name>` | Name this computer gets as a tailnet device |
+| Use embedded Tailscale node | on | On: the app joins your tailnet itself. Off: use the machine's Tailscale VPN app and open the address directly |
+| Local tunnel port | `7832` | Loopback port the app's webview loads. Change only if another app holds it |
+
+You can also paste a Pi Roam sign-in link instead: it fills in the server address and signs the app in.
+
+## Sign in
+
+Pi Roam keeps its sign-in token in browser storage for the page origin, so a sign-in link opened in a normal browser signs in that browser, not this app.
+
+- Paste a sign-in link in setup, in the signed-out status screen, or under **Pi Roam → Sign in with link…** (`Ctrl/Cmd+Shift+L`). A device link comes from **Your settings → Sign-ins and security → Sign in another device** on an already signed-in device. The owner link is printed by `pi-roam` on the server machine; paste it as is, the app keeps the server address you configured.
+- If you enter only the address and port, the app opens Pi Roam's signed-out page; use **Sign in with link…** to finish.
+
+## Embedded tailnet
+
+With **Use embedded Tailscale node** on, the app runs a tsnet node in a bundled helper process plus a loopback reverse proxy. The webview loads `http://127.0.0.1:<local_port>` so the origin stays stable across launches, and the proxy dials the configured server URL through the tailnet.
+
+The first connect shows a Tailscale sign-in link. Approve the new device in your browser; the app connects automatically. After that the node reconnects silently from its stored state. The app registers as a tailnet device named `pi-roam-<computer name>` (or your device name). Revoke it in the Tailscale admin console, or use **Forget tailnet device** in Settings.
+
+## Configure by file
+
+Settings live in a plain JSON file you can edit by hand:
+
+- Linux: `~/.config/xyz.actitud.piroamdesktop/config.json`
+- macOS: `~/Library/Application Support/xyz.actitud.piroamdesktop/config.json`
+- Windows: `%APPDATA%\xyz.actitud.piroamdesktop\config.json`
+
+See [config.example.json](config.example.json). Changes apply after **Reconnect** or a restart.
+
+## Build
+
+Requirements: Rust (stable), Go 1.27+, and the Tauri Linux prerequisites (`webkit2gtk-4.1`, `gtk3`, `libsoup-3.0`).
+
+```sh
+just ci                # sidecar tests, Rust tests, debug build
+just build             # builds the sidecar for the host triple, then the app
+just build-release     # release binary
+```
+
+Run the app in development:
+
+```sh
+just build && ./src-tauri/target/debug/pi-roam-desktop
+```
+
+The sidecar binary is a build artifact and stays out of git. `scripts/build-sidecar.sh` builds it with `-tags ts_omit_logtail,ts_omit_netlog` into `src-tauri/binaries/piroam-tsnet-<target-triple>`; Tauri bundles it as an external binary.
+
+macOS arm64 from Linux: `just release-macos` cross-compiles the app and the sidecar, assembles `Pi Roam.app`, signs with the Developer ID key, notarizes, staples, and writes `dist/macos/PiRoam-<version>-macos-arm64.zip`. The app icon comes from `src-tauri/icons/` (generated from the Pi Roam icon); the in-app header uses `ui/icon.png`.
+
+## License
+
+MIT ([LICENSE](LICENSE)).

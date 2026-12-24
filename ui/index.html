@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pi Roam</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <img src="icon.png" alt="" width="40" height="40" />
+        <div>
+          <h1>Pi Roam</h1>
+          <p class="sub" id="tagline">Your Pi, on your tailnet, without a VPN app.</p>
+        </div>
+      </header>
+
+      <section id="view-setup" class="card" hidden>
+        <h2>Connect to Pi Roam</h2>
+        <p class="hint">
+          Enter the Tailscale address of the machine that runs Pi Roam. The app joins your tailnet itself, so
+          the Tailscale VPN app is not needed on this computer.
+        </p>
+        <form id="setup-form">
+          <label for="setup-address">Tailscale address</label>
+          <input
+            id="setup-address"
+            name="address"
+            type="text"
+            placeholder="yourbox.your-tailnet.ts.net"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            required
+          />
+          <label for="setup-port">Port</label>
+          <input id="setup-port" name="port" type="number" min="1" max="65535" value="48444" />
+          <p class="hint small">The HTTPS port that <code>tailscale serve</code> uses for Pi Roam (default 48444).</p>
+
+          <details class="advanced">
+            <summary>Advanced</summary>
+            <label class="check">
+              <input id="setup-embedded" type="checkbox" checked />
+              <span>Use embedded Tailscale node (recommended)</span>
+            </label>
+            <p class="hint small">
+              Off: use this computer's Tailscale VPN app and open the address directly.
+            </p>
+            <label for="setup-device">Device name</label>
+            <input id="setup-device" type="text" placeholder="pi-roam-this-computer" autocomplete="off" />
+            <label for="setup-local-port">Local tunnel port</label>
+            <input id="setup-local-port" type="number" min="1024" max="65535" value="7832" />
+            <p class="hint small">Loopback port for the tunnel. Change only if another app uses it.</p>
+          </details>
+
+          <div class="actions">
+            <button type="submit" class="primary">Connect</button>
+          </div>
+          <p class="error" id="setup-error" role="alert" hidden></p>
+        </form>
+
+        <hr />
+
+        <h3>Have a sign-in link?</h3>
+        <p class="hint">
+          Paste the link from Pi Roam (Your settings → Sign-ins and security → Sign in another device). It also
+          fills in the server address.
+        </p>
+        <form id="setup-link-form">
+          <input
+            id="setup-link"
+            type="text"
+            placeholder="https://yourbox.your-tailnet.ts.net:48444/_pi-roam/sign-in/link/…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="actions">
+            <button type="submit">Use sign-in link</button>
+          </div>
+          <p class="error" id="setup-link-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="view-status" class="card" hidden>
+        <h2 id="status-title">Connecting…</h2>
+        <p class="hint" id="status-text">Starting the embedded Tailscale tunnel.</p>
+        <div id="status-auth" class="auth" hidden>
+          <code class="url" id="status-auth-url"></code>
+          <div class="actions">
+            <button type="button" class="primary" id="status-open-auth">Open Tailscale sign-in page</button>
+            <button type="button" id="status-copy-auth">Copy link</button>
+          </div>
+        </div>
+        <p class="error" id="status-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="status-retry">Retry</button>
+          <button type="button" id="status-settings">Settings</button>
+        </div>
+
+        <hr />
+
+        <h3>Sign in to Pi Roam</h3>
+        <p class="hint">
+          After the tunnel is up, Pi Roam asks you to sign in. Paste a sign-in link here (Your settings →
+          Sign-ins and security → Sign in another device).
+        </p>
+        <form id="status-link-form">
+          <input
+            id="status-link"
+            type="text"
+            placeholder="https://…/_pi-roam/sign-in/link/…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="actions">
+            <button type="submit">Sign in with link</button>
+          </div>
+          <p class="error" id="status-link-error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="view-settings" class="card" hidden>
+        <h2>Settings</h2>
+        <form id="settings-form">
+          <label for="settings-address">Tailscale address</label>
+          <input id="settings-address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+          <label for="settings-port">Port</label>
+          <input id="settings-port" type="number" min="1" max="65535" value="48444" />
+
+          <label class="check">
+            <input id="settings-embedded" type="checkbox" />
+            <span>Use embedded Tailscale node</span>
+          </label>
+          <label for="settings-device">Device name</label>
+          <input id="settings-device" type="text" placeholder="pi-roam-this-computer" autocomplete="off" />
+          <label for="settings-local-port">Local tunnel port</label>
+          <input id="settings-local-port" type="number" min="1024" max="65535" value="7832" />
+
+          <div class="actions">
+            <button type="submit" class="primary">Save and reconnect</button>
+            <button type="button" id="settings-close">Close</button>
+          </div>
+          <p class="error" id="settings-error" role="alert" hidden></p>
+          <p class="ok" id="settings-saved" hidden>Saved.</p>
+        </form>
+
+        <hr />
+
+        <h3>Tunnel</h3>
+        <p class="hint" id="settings-tunnel-state">Not started.</p>
+        <div id="settings-auth" class="auth" hidden>
+          <code class="url" id="settings-auth-url"></code>
+          <div class="actions">
+            <button type="button" id="settings-open-auth">Open Tailscale sign-in page</button>
+            <button type="button" id="settings-copy-auth">Copy link</button>
+          </div>
+        </div>
+        <p class="error" id="settings-tunnel-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="settings-reconnect">Reconnect</button>
+          <button type="button" id="settings-forget">Forget tailnet device</button>
+        </div>
+
+        <hr />
+
+        <h3 id="settings-signin-title">Sign in to Pi Roam</h3>
+        <p class="hint">Paste a Pi Roam sign-in link to sign this app in as you.</p>
+        <form id="settings-link-form">
+          <input
+            id="settings-link"
+            type="text"
+            placeholder="https://…/_pi-roam/sign-in/link/…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="actions">
+            <button type="submit">Sign in with link</button>
+          </div>
+          <p class="error" id="settings-link-error" role="alert" hidden></p>
+        </form>
+
+        <hr />
+
+        <h3>Files</h3>
+        <p class="hint small">Config: <code id="settings-config-path"></code></p>
+        <p class="hint small">Tailnet state: <code id="settings-state-dir"></code></p>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>

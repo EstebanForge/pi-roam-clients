@@ -1,0 +1,13 @@
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/
+
+# Sidecar binaries are build artifacts (scripts/build-sidecar.sh)
+src-tauri/binaries/
+
+# Local release artifacts
+dist/
+
+# OS / editor noise
+.DS_Store
+*.swp
