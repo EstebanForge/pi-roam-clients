@@ -105,10 +105,105 @@ fn open_external_url(app: &AppHandle, raw: &str) {
     let Ok(u) = Url::parse(raw) else { return };
     match u.scheme() {
         "http" | "https" | "mailto" => {
-            let _ = app.opener().open_url(raw.to_string(), None::<&str>);
+            if let Err(e) = app.opener().open_url(raw.to_string(), None::<&str>) {
+                eprintln!("[pi-roam] open external {raw}: {e}");
+            }
         }
         _ => {}
     }
+}
+
+// WebKit drops mailto links before the navigation hook, so the page opens them
+// through this token-guarded loopback endpoint instead.
+fn start_open_bridge(app: AppHandle) -> Result<String, std::io::Error> {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let token = format!("{:x}{:x}", std::process::id(), nanos);
+    let endpoint = format!("http://127.0.0.1:{port}/open/{token}");
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let app = app.clone();
+            let token = token.clone();
+            std::thread::spawn(move || {
+                let mut stream = stream;
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                let mut buf = [0u8; 8192];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first = req.lines().next().unwrap_or("");
+                let mut parts = first.split_whitespace();
+                let method = parts.next().unwrap_or("");
+                let target = parts.next().unwrap_or("");
+                let status = if method == "OPTIONS" {
+                    "204 No Content"
+                } else {
+                    let path = target.split('?').next().unwrap_or("");
+                    let expected = format!("/open/{token}");
+                    let url = target.split('?').nth(1).and_then(|q| {
+                        q.split('&').find_map(|kv| {
+                            let (k, v) = kv.split_once('=')?;
+                            (k == "url").then(|| percent_decode(v))
+                        })
+                    });
+                    let allowed = url
+                        .as_deref()
+                        .and_then(|u| Url::parse(u).ok())
+                        .map(|u| matches!(u.scheme(), "http" | "https" | "mailto"))
+                        .unwrap_or(false);
+                    if method == "GET" && path == expected && allowed {
+                        open_external_url(&app, url.as_deref().unwrap_or(""));
+                        "204 No Content"
+                    } else if method == "GET" && path == expected {
+                        "400 Bad Request"
+                    } else {
+                        "404 Not Found"
+                    }
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, OPTIONS\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            });
+        }
+    });
+    Ok(endpoint)
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(b) => {
+                        out.push(b);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn main_guard(app: &AppHandle, url: &Url) -> bool {
@@ -644,6 +739,8 @@ pub fn run() {
 
             let guard_app = handle.clone();
             let newwin_app = handle.clone();
+            let open_endpoint = start_open_bridge(handle.clone()).unwrap_or_default();
+            let link_guard = include_str!("link_guard.js").replace("__OPEN_ENDPOINT__", &open_endpoint);
             let main = WebviewWindowBuilder::new(
                 handle.app_handle(),
                 "main",
@@ -657,6 +754,7 @@ pub fn run() {
                 open_external_url(&newwin_app, url.as_str());
                 NewWindowResponse::Deny
             })
+            .initialization_script(link_guard)
             .build()?;
 
             let local_origin = local_origin_of(&main.url()?);
@@ -675,4 +773,19 @@ pub fn run() {
             stop_sidecar(&state);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn decodes_query_escapes() {
+        assert_eq!(percent_decode("mailto%3Aa%40b.cl"), "mailto:a@b.cl");
+        assert_eq!(
+            percent_decode("https%3A%2F%2Fexample.com%2Fa%20b"),
+            "https://example.com/a b"
+        );
+        assert_eq!(percent_decode("bad%ZZ"), "bad%ZZ");
+    }
 }
