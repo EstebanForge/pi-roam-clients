@@ -63,7 +63,7 @@ just build && ./src-tauri/target/debug/pi-roam-desktop
 
 The sidecar binary is a build artifact and stays out of git. `scripts/build-sidecar.sh` builds it with `-tags ts_omit_logtail,ts_omit_netlog` into `src-tauri/binaries/piroam-tsnet-<target-triple>`; Tauri bundles it as an external binary.
 
-macOS arm64 from Linux: `just release-macos` cross-compiles the app and the sidecar, assembles `Pi Roam.app`, signs with the Developer ID key, notarizes, staples, and writes `dist/macos/PiRoam-<version>-macos-arm64.zip`. The app icon comes from `src-tauri/icons/` (generated from `assets/icon-source.png`); the in-app header uses `ui/icon.png`.
+macOS arm64 from Linux: `just release-macos` cross-compiles the app and the sidecar, assembles `Pi Roam.app`, signs with the Developer ID key, notarizes, staples, and writes `dist/macos/PiRoam-<version>-macos-arm64.zip`. The app icon comes from `src-tauri/icons/` (generated from `assets/icon-source.png`, the Pi Roam tile with a `#edbb57` outline); the in-app header uses `ui/icon.png`.
 
 ## License
 
