@@ -46,3 +46,4 @@ Run: `./src-tauri/target/debug/pi-roam-desktop`. Headless Linux test: run under 
 - Tauri 2 requires the `withGlobalTauri` flag for the static UI's `window.__TAURI__`; `ui/` is loaded through `frontendDist`.
 - The remote page runs with the same webview profile as the local UI; localStorage is per origin, so loopback origin state survives restarts as long as `local_port` and `app_data_dir` stay the same.
 - On Linux, window and menu behavior under Xvfb has no WM: windows sit at 0,0 and dialogs do not tile.
+- Sidecar lifetime: the shell passes `--exit-on-stdin-close` and stops the child on `RunEvent::Exit`. macOS has no parent-death signal, and plugin-shell cleanup alone left an orphan `piroam-tsnet` holding port 7832 after a quit, so the next launch failed with "address already in use". Keep both the stdin-EOF watcher and the exit hook.

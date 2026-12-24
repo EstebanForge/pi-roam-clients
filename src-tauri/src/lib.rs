@@ -260,6 +260,7 @@ fn spawn_sidecar(app: &AppHandle, config: &Config, gen: u64) -> Result<(), Strin
         config.local_port.to_string(),
         "--hostname".to_string(),
         config.device_name.clone(),
+        "--exit-on-stdin-close".to_string(),
     ];
     let cmd = app
         .shell()
@@ -581,7 +582,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -666,6 +667,12 @@ pub fn run() {
             apply(&handle);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Pi Roam");
+        .build(tauri::generate_context!())
+        .expect("error while building Pi Roam");
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            let state = handle.state::<AppState>();
+            stop_sidecar(&state);
+        }
+    });
 }

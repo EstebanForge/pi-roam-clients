@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -79,6 +80,7 @@ func main() {
 	upstreamRaw := flag.String("upstream", "", "pinned upstream https URL (required)")
 	port := flag.Int("port", 7832, "loopback proxy port")
 	hostname := flag.String("hostname", "", "tailnet device name (default pi-roam-<hostname>)")
+	watchStdin := flag.Bool("exit-on-stdin-close", false, "exit when stdin reaches EOF (parent process died)")
 	flag.Parse()
 
 	if *stateDir == "" {
@@ -131,6 +133,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if *watchStdin {
+		// macOS has no parent-death signal; the shell's stdin pipe closes
+		// when the app dies, so EOF here means no one owns the tunnel.
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		_ = px.Close()
