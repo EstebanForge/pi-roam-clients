@@ -23,6 +23,8 @@ That is visible in the source and in Earendil's own policy:
 
 This app avoids that intermediary. It embeds a Tailscale node (tsnet) and dials the Pi Roam server over your tailnet, fronted by `tailscale serve`, so traffic travels in a WireGuard tunnel directly between this computer and the machine running Pi Roam. Tailscale's coordination and DERP servers may route encrypted packets, but they cannot read them. No Earendil relay is in the path.
 
+The companion [Pi Roam for Android](https://github.com/EstebanForge/pi-roam-android) app exists for the same privacy reason: a thin webview with an embedded Tailscale node, so the phone also reaches Pi Roam directly over the tailnet with no VPN app and no relay.
+
 ## Install
 
 Download the installer or bundle for your platform from [releases](https://github.com/EstebanForge/pi-roam-desktop/releases/latest).
