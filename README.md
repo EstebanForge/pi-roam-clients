@@ -4,6 +4,8 @@ Desktop shell for [Pi Roam](https://github.com/earendil-works/pi) in Tauri. It w
 
 The app is a thin native webview: all UI and logic stay in Pi Roam on the server.
 
+<img width="1512" height="949" alt="image" src="https://github.com/user-attachments/assets/b638b486-9279-4329-a055-7c31d047766e" />
+
 ## Install
 
 Download the installer or bundle for your platform from [releases](https://github.com/EstebanForge/pi-roam-desktop/releases/latest).
