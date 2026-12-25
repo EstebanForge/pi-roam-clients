@@ -27,7 +27,7 @@ just release-macos # signed, notarized macOS arm64 app in dist/macos/
 just release       # ci + release-linux + release-macos
 ```
 
-Release flow: update `CHANGELOG.md` and the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, tag `vX.Y.Z`, push main and tag, run `just release`, then `gh release create vX.Y.Z dist/linux/PiRoam-*.tar.gz dist/macos/PiRoam-*.zip dist/macos/PiRoam-*.tar.gz`.
+Release flow: update `CHANGELOG.md` and the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, tag `X.Y.Z` (no `v` prefix), push main and tag, run `just release`, then `gh release create X.Y.Z dist/linux/PiRoam-*.tar.gz dist/macos/PiRoam-*.zip dist/macos/PiRoam-*.tar.gz`.
 
 macOS arm64 cross-build (sign + notarize + staple): `just release-macos` (or `./scripts/macos-cross/release-macos.sh`), output in `dist/macos/`. It needs the macOS SDK at `~/.local/opt/macos-sdk/MacOSX.sdk`, `ld64.lld`, `rcodesign`, and the Developer ID keys in `~/Dev/Sign-Keys-Certs/xyz-actitud` (`developer-id-application.p12`, `p12-password`, `asc-api-key.json`). The build uses `PATH=$HOME/.cargo/bin:$PATH` (Homebrew rust lacks the darwin std), `--features tauri/custom-protocol`, and bundles the darwin sidecar at `Contents/MacOS/piroam-tsnet` (Tauri resolves sidecars next to the main executable). `Info.plist` carries `NSAllowsLocalNetworking` for the loopback proxy origin.
 
