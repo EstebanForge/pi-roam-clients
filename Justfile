@@ -24,6 +24,13 @@ build-release: sidecar
 # Full local CI gate
 ci: test-sidecar test-rust build
 
+# Build Linux binaries (sidecar + release app) into a release tarball
+release-linux:
+    ./scripts/release-linux.sh
+
 # Build, sign, notarize and staple the macOS arm64 app on Linux
 release-macos:
     ./scripts/macos-cross/release-macos.sh
+
+# Full local release: CI gate, Linux binaries, notarized macOS app
+release: ci release-linux release-macos

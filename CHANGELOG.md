@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-24
+
+### Added
+
+- Tauri desktop shell for Pi Roam: a native webview that opens a Pi Roam server, with a setup screen, tunnel status screen and settings window.
+- Embedded Tailscale node: a bundled Go helper runs tsnet plus a loopback reverse proxy, so the desktop reaches the Pi over the tailnet without the Tailscale VPN app.
+- Direct mode: option to use the machine's Tailscale VPN and load the server URL without the embedded node.
+- Sign-in link support: paste a Pi Roam owner, device or invite link in setup, the status screen or the Settings window (also Pi Roam > Sign in with link).
+- Native menu (Settings, Sign in with link, Reload, Quit), single-instance behavior, and external links opened in the system browser (including `mailto:`).
+- App icon with a `#edbb57` outline for contrast on dark docks and wallpapers.
+- Local build and release recipes with `just`: sidecar and Rust tests, Linux binaries, and macOS arm64 bundle cross-built on Linux, signed with the Developer ID key, notarized and stapled.
+
+### Fixed
+
+- The tunnel helper now exits when the app quits, so the proxy port is released and the next launch does not fail with "address already in use".
+- Links in the wrapped page (`target="_blank"` anchors and `window.open`) now open in the system browser instead of being ignored by WebKit.
