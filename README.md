@@ -37,7 +37,7 @@ All three read the same settings keys (`server_url`, `use_embedded_tailnet`, `lo
 
 Download the file for your platform from [releases](https://github.com/EstebanForge/pi-roam-clients/releases). A release only carries the clients that changed, so pick the newest one that has your platform.
 
-Releases made before the repositories merged: desktop 0.1.0 is on this releases page; Android 0.1.0 to 0.2.3 is on [pi-roam-mobile](https://github.com/EstebanForge/pi-roam-mobile/releases).
+Releases made before the repositories merged are on the same page: desktop 0.1.0 and Android 0.1.0 to 0.2.3.
 
 ## Versioning
 
