@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SwiftBuild asset-catalog dispatcher: the tag query has no --compile; the
+# compile invocations go to the Linux actool (valid Assets.car).
+for a in "$@"; do
+  [[ "$a" == --print-asset-tag-combinations ]] && {
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.actool.asset-tag-combinations</key>\n\t<array/>\n</dict>\n</plist>\n'
+    exit 0
+  }
+ done
+TOOLKIT_ACTOOL="$HOME/Dev/Contrib/linux-ios-toolkit/tools/darwin-tools/.build/release/actool"
+if [[ -x "$TOOLKIT_ACTOOL" ]]; then
+  exec "$TOOLKIT_ACTOOL" "$@"
+fi
+if [[ -x "$HOME/Apps/sweetpad-src/bin-sweetpad" ]]; then
+  exec "$HOME/Apps/sweetpad-src/bin-sweetpad" "$@"
+fi
+echo "actool not found: install linux-ios-toolkit darwin-tools or sweetpad" >&2
+exit 1

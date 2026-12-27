@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pi Roam</string>
+    <string name="connect">Connect</string>
+    <string name="bad_url">Enter the https URL shown by tailscale serve</string>
+    <string name="settings">Settings</string>
+</resources>

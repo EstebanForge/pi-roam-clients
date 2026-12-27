@@ -1,0 +1,23 @@
+node_modules/
+.DS_Store
+
+# Android build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+
+# gomobile tsnet AAR is a build artifact (see android/tsnet/README.md)
+android/app/libs/*.aar
+android/tsnet/*.aar
+android/tsnet/*-sources.jar
+android/tsnet/tailscale-patched/
+
+# iOS build artifacts
+ios/Frameworks/
+ios/.build/
+ios/xtool/
+ios/.swiftpm/
+ios/.bsp/

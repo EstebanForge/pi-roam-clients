@@ -1,0 +1,70 @@
+name: android
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # The AAR is a build artifact and stays out of git. Rebuild it on CI
+      # from the pinned tailscale tree and the patch.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: android/tsnet/go.mod
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "platforms;android-35" "ndk;27.2.12479018"
+
+      - name: Rebuild tsnet AAR
+        working-directory: android/tsnet
+        run: |
+          curl -fsSL https://github.com/tailscale/tailscale/archive/refs/tags/v1.106.4.tar.gz -o /tmp/ts.tgz
+          mkdir -p tailscale-patched && tar -xzf /tmp/ts.tgz --strip-components=1 -C tailscale-patched
+          cp -r tailscale-patch/net/. tailscale-patched/net/
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          mkdir -p ../app/libs
+          gomobile bind -tags ts_omit_logtail,ts_omit_netlog \
+            -target=android/arm64 -androidapi 32 \
+            -ldflags='-extldflags=-Wl,-z,max-page-size=16384' -o ../app/libs/piroamtsnet.aar .
+
+      - name: Restore signing key
+        if: env.HAS_KEY == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > app/keystore.jks
+          printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KEYSTORE_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-roam-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7

@@ -1,0 +1,12 @@
+{
+  "_help": {
+    "server_url": "Your Pi Roam server's HTTPS URL (tailscale serve address), e.g. https://mybox.tailnet.ts.net:48444",
+    "use_embedded_tailnet": "true: the app joins your tailnet itself (no Tailscale VPN app). false: use the phone's Tailscale VPN and load server_url directly.",
+    "local_port": "Loopback port for the embedded tunnel. Change only if another app uses this port.",
+    "device_name": "Tailscale device name. Empty: pi-roam-<phone model>."
+  },
+  "server_url": "https://mybox.tailnet.ts.net:48444",
+  "use_embedded_tailnet": true,
+  "local_port": 7832,
+  "device_name": ""
+}

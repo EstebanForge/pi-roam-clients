@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/settings"
+        android:shortcutLongLabel="@string/settings">
+        <intent
+            android:action="xyz.actitud.piroamshell.action.SETTINGS"
+            android:targetPackage="xyz.actitud.piroamshell"
+            android:targetClass="xyz.actitud.piroamshell.MainActivity" />
+    </shortcut>
+</shortcuts>
