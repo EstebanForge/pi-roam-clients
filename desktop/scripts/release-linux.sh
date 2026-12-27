@@ -28,7 +28,7 @@ rm -rf "$PKG_DIR"
 mkdir -p "$PKG_DIR"
 cp src-tauri/target/release/pi-roam-desktop "$PKG_DIR/"
 cp src-tauri/target/release/piroam-tsnet "$PKG_DIR/"
-cp config.example.json LICENSE "$PKG_DIR/"
+cp ../config.example.json ../LICENSE "$PKG_DIR/"
 chmod +x "$PKG_DIR/pi-roam-desktop" "$PKG_DIR/piroam-tsnet"
 
 TARBALL="$OUT/PiRoam-$VERSION-linux-$ARCH.tar.gz"

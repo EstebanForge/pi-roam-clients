@@ -1,4 +1,4 @@
-module github.com/EstebanForge/pi-roam-desktop/sidecar
+module github.com/EstebanForge/pi-roam-clients/desktop/sidecar
 
 go 1.27.4
 

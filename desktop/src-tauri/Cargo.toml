@@ -1,6 +1,6 @@
 [package]
 name = "pi-roam-desktop"
-version = "0.1.0"
+version = "0.3.0"
 description = "Pi Roam desktop shell with an embedded Tailscale node"
 authors = ["Esteban"]
 edition = "2021"

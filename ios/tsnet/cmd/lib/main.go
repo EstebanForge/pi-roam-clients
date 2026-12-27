@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/EstebanForge/pi-roam-mobile/ios/tsnet"
+	"github.com/EstebanForge/pi-roam-clients/ios/tsnet"
 )
 
 var (

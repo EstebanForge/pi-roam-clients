@@ -10,7 +10,7 @@ Builds the signed APK locally and publishes it as a GitHub release asset named `
 
 ## Steps
 
-1. Bump `versionCode` and `versionName` in `android/app/build.gradle.kts`. Commit as `chore(release): X.Y.Z`.
+1. Set the version and commit as in [release.md](release.md). `just set-version` raises `versionCode`.
 2. Run the unit tests and build the release APK:
 
    ```sh
@@ -27,15 +27,7 @@ Builds the signed APK locally and publishes it as a GitHub release asset named `
    ```
 
    `versionName` must be `X.Y.Z` and `versionCode` the new number.
-4. Tag and push: `git tag X.Y.Z && git push && git push origin X.Y.Z`.
-5. Publish:
-
-   ```sh
-   gh release create X.Y.Z --title 'X.Y.Z' --notes-file /tmp/piroam-notes.md \
-     android/app/build/outputs/apk/release/app-release.apk
-   ```
-
-6. Verify: `gh release view X.Y.Z --json tagName,isDraft,assets --jq '{tag:.tagName,draft:.isDraft,assets:[.assets[].name]}'` lists `app-release.apk`.
+4. Tag and publish as in [release.md](release.md), attaching `android/app/build/outputs/apk/release/app-release.apk` (keep that name).
 
 ## Lessons
 
@@ -43,4 +35,3 @@ Builds the signed APK locally and publishes it as a GitHub release asset named `
 - Gradle writes `android/app/build/` and `android/.gradle/`; both are gitignored. `local.properties` is machine-local and gitignored too.
 - The Android build is independent of the iOS toolchain; no Mac or xtool is involved.
 - The release workflow `.github/workflows/android.yml` is `workflow_dispatch` only. Local builds are the default path; CI is a fallback that rebuilds the AAR itself.
-- Releases before `0.2.3` used `v`-prefixed tags; they were migrated. Keep new tags and titles plain (`0.2.3`).

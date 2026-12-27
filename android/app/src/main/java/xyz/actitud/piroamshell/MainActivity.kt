@@ -530,7 +530,7 @@ class MainActivity : Activity() {
         }
         content.addView(desktop)
         desktop.setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EstebanForge/pi-roam-desktop")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EstebanForge/pi-roam-clients")))
         }
         content.addView(TextView(this).apply {
             text = "Config file: " + AppConfigStore.file(this@MainActivity).absolutePath

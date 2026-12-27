@@ -1,4 +1,4 @@
-module github.com/EstebanForge/pi-roam-android/android/tsnet
+module github.com/EstebanForge/pi-roam-clients/android/tsnet
 
 go 1.27.4
 

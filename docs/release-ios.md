@@ -16,7 +16,7 @@ If the Darwin SDK is missing, `xtool dev build` fails before compiling anything.
 
 ## Steps
 
-1. Bump the version if the project pins one (today the app version comes from `xtool.yml`/xtool defaults; keep it matching `X.Y.Z`). Commit as `chore(release): X.Y.Z`.
+1. Set the version and commit as in [release.md](release.md). It is written into `ios/Info.plist`.
 2. Build the tsnet XCFramework:
 
    ```sh
@@ -44,15 +44,11 @@ If the Darwin SDK is missing, `xtool dev build` fails before compiling anything.
    ```
 
    Expect `xyz.actitud.piroammobile`, the version, and `{'NSAllowsLocalNetworking': True}`.
-5. Tag and push: `git tag X.Y.Z && git push && git push origin X.Y.Z`.
-6. Package and publish. Ship a zip of the app (the build is unsigned or dev-signed; see below):
+5. Package, then tag and publish as in [release.md](release.md), attaching the zip (unsigned or dev-signed; see below):
 
    ```sh
    cd ios/xtool && zip -q -rX /tmp/PiRoam-X.Y.Z-ios-arm64.zip PiRoam.app
-   gh release create X.Y.Z --title 'X.Y.Z' --notes-file /tmp/piroam-notes.md /tmp/PiRoam-X.Y.Z-ios-arm64.zip
    ```
-
-7. Verify: `gh release view X.Y.Z --json tagName,isDraft,assets`.
 
 ## Signing and device install
 
