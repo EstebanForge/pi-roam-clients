@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The desktop, Android and iOS clients now live in one repository, `pi-roam-clients`, and share one version. 0.3.0 is the first shared number: it is above desktop 0.1.0 and Android 0.2.3.
-- Desktop and iOS status screen: the tunnel handshake states (`NoState`, `Stopped`) now show "Connecting to your tailnet…" with a spinner instead of "Not connected", and `NotStarted` reads "Tunnel not started". On desktop the connecting text names the target host, the sign-in link form is collapsed behind a disclosure, and Retry appears on errors or after 15 seconds; the iOS Stop button stays available for the whole handshake.
+- Desktop and iOS status screen: the tunnel handshake states (`NoState`, `Stopped`) now show "Connecting to your tailnet…" with a spinner instead of "Not connected", and `NotStarted` reads "Tunnel not started". On desktop the connecting text names the target host, the sign-in link form is collapsed behind a disclosure, and Retry appears on errors or after 15 seconds; the iOS Stop button stays available for the whole handshake. Android's tunnel screen now names the target host, moves its status text to string resources, and reports a timeout in plain words instead of the raw backend state.
 
 Android releases 0.1.0 to 0.2.3 predate this changelog; their notes are on the [releases page](https://github.com/EstebanForge/pi-roam-clients/releases).
 

@@ -181,9 +181,16 @@ class MainActivity : AppCompatActivity() {
 
     // Embedded tailnet: a foreground service plus a loopback reverse proxy
     // owned by the tsnet AAR. The WebView loads http://127.0.0.1:<port>.
+    private fun serverDisplay(config: AppConfig): String =
+        NavGuard.originOf(config.serverUrl)?.substringAfter("://") ?: config.serverUrl
+
     private fun startEmbedded(config: AppConfig) {
         val gen = ++tunnelGen
-        showTunnelScreen("Starting tunnel…")
+        val host = serverDisplay(config)
+        showTunnelScreen(
+            if (host.isNotEmpty()) getString(R.string.tunnel_starting_host, host)
+            else getString(R.string.tunnel_starting)
+        )
         val dir = filesDir.absolutePath + "/tsnet"
         TsnetService.start(this)
         thread {
@@ -200,7 +207,7 @@ class MainActivity : AppCompatActivity() {
                         Thread.sleep(2000)
                     }
                     if (url.isNotEmpty()) {
-                        setTunnelStatus("Waiting for sign-in…")
+                        setTunnelStatus(getString(R.string.tunnel_waiting_signin))
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         for (i in 1..90) {
                             if (gen != tunnelGen) return@thread
@@ -208,7 +215,7 @@ class MainActivity : AppCompatActivity() {
                             st = Tsbridge.state()
                             if (st == "Running") break
                             if (i == 45 && st == "NeedsLogin") {
-                                setTunnelStatus("Sign-in stalled; reissuing…")
+                                setTunnelStatus(getString(R.string.tunnel_reissuing))
                                 Tsbridge.stop()
                                 File(dir).deleteRecursively()
                                 Tsbridge.start(dir, deviceHostname(config), config.serverUrl, config.localPort.toLong())
@@ -222,7 +229,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 st = Tsbridge.state()
                 if (st != "Running") {
-                    setTunnelStatus("Finishing connection…")
+                    setTunnelStatus(getString(R.string.tunnel_finishing))
                     for (i in 1..120) {
                         if (gen != tunnelGen) return@thread
                         Thread.sleep(5000)
@@ -234,7 +241,7 @@ class MainActivity : AppCompatActivity() {
                 if (st == "Running") {
                     val proxy = Tsbridge.proxyURL()
                     if (proxy.isNullOrEmpty()) {
-                        setTunnelStatus("Tunnel started but no proxy address")
+                        setTunnelStatus(getString(R.string.tunnel_no_proxy))
                         return@thread
                     }
                     appOrigin = proxy.trimEnd('/')
@@ -242,10 +249,11 @@ class MainActivity : AppCompatActivity() {
                         if (gen == tunnelGen) attachWeb(appOrigin!!, pendingSignInUrl)
                     }
                 } else {
-                    setTunnelStatus("Tunnel stuck in $st — tap Stop and retry")
+                    Log.w("PiRoam", "tunnel stuck in state $st")
+                    setTunnelStatus(getString(R.string.tunnel_stuck))
                 }
             } catch (e: Exception) {
-                setTunnelStatus("Tunnel error: ${e.message}")
+                setTunnelStatus(getString(R.string.tunnel_error, e.message ?: "unknown"))
             }
         }
     }

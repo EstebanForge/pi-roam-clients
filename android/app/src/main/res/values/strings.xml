@@ -29,6 +29,14 @@
     <string name="config_file">Config file: %1$s</string>
 
     <string name="tunnel_title">Pi Roam</string>
+    <string name="tunnel_starting">Connecting to your tailnet…</string>
+    <string name="tunnel_starting_host">Setting up the private tunnel from this phone to %1$s. No Tailscale app is needed.</string>
+    <string name="tunnel_waiting_signin">Waiting for sign-in…</string>
+    <string name="tunnel_reissuing">Sign-in stalled; reissuing…</string>
+    <string name="tunnel_finishing">Finishing connection…</string>
+    <string name="tunnel_no_proxy">Tunnel started but no proxy address</string>
+    <string name="tunnel_stuck">Could not connect to your tailnet — tap Stop and retry</string>
+    <string name="tunnel_error">Tunnel error: %1$s</string>
     <string name="signed_out">Signed out</string>
     <string name="sign_in">Sign in</string>
     <string name="open_signin_title">Open sign-in link</string>
