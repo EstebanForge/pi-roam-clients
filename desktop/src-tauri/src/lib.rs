@@ -455,10 +455,10 @@ fn handle_sidecar_exit(app: &AppHandle, gen: u64, code: Option<i32>) {
     }
     let failed = {
         let mut t = state.tunnel.lock().unwrap();
-        let failed = !matches!(
-            t.state.as_str(),
-            "Error" | "Stopped" | "NotStarted" | "Direct" | "NeedsLogin"
-        );
+        // Intentional restarts bump the generation before killing the child,
+        // so any exit that reaches here is a real failure, including during
+        // the Stopped/NeedsLogin handshake.
+        let failed = !matches!(t.state.as_str(), "Error" | "NotStarted" | "Direct");
         if failed {
             t.state = "Error".into();
             t.error = Some(format!(

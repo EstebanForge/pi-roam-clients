@@ -5,6 +5,11 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let currentView = "setup";
+let slowTimer = null;
+let slowArmed = false;
+let slowShown = false;
+
+const SLOW_HINT_MS = 15000;
 
 function showView(view) {
   currentView = view;
@@ -19,35 +24,89 @@ function setError(id, message) {
   el.hidden = !message;
 }
 
-function stateLabel(tunnel) {
+// tsnet reports backend states; NoState/Stopped are the brief handshake
+// phase before the node reaches Running, not a dead tunnel.
+function statusModel(tunnel, cfg) {
+  const host = cfg?.host
+    ? `${cfg.host}${cfg.port && cfg.port !== 443 ? `:${cfg.port}` : ""}`
+    : "";
+  // waiting: the app is working on its own, so a slow hint and Retry appear
+  // after a while. Approval states wait on a person instead and keep Retry.
   switch (tunnel.state) {
-    case "Starting":
-      return ["Connecting…", "Starting the embedded Tailscale tunnel."];
-    case "NeedsLogin":
-      return [
-        "Approve this device in Tailscale",
-        "This computer joins your tailnet as its own device. Open the Tailscale sign-in page and approve it. The app connects automatically after approval.",
-      ];
     case "Running":
-      return ["Connected", "Opening Pi Roam…"];
+      return { tone: "ok", busy: true, waiting: true, retry: false, title: "Connected", text: "Opening Pi Roam…" };
     case "Direct":
-      return ["Connected", "Opening Pi Roam through your Tailscale VPN."];
+      return {
+        tone: "ok",
+        busy: false,
+        waiting: false,
+        retry: true,
+        title: "Connected",
+        text: "Opening Pi Roam through your Tailscale VPN.",
+      };
+    case "NeedsLogin":
+      return {
+        tone: "warn",
+        busy: true,
+        waiting: false,
+        retry: true,
+        title: "Approve this device in Tailscale",
+        text: "This computer joins your tailnet as its own device. Open the Tailscale sign-in page and approve it. The app connects automatically after approval.",
+      };
+    case "NeedsMachineAuth":
+      return {
+        tone: "warn",
+        busy: true,
+        waiting: false,
+        retry: true,
+        title: "Approve this device in Tailscale",
+        text: "A tailnet admin needs to approve this device in the Tailscale admin console. The app connects automatically after approval.",
+      };
     case "Error":
-      return ["Tunnel error", "The embedded tunnel could not connect."];
+      return {
+        tone: "error",
+        busy: false,
+        waiting: false,
+        retry: true,
+        title: "Tunnel error",
+        text: "The embedded tunnel could not connect.",
+      };
+    case "Starting":
+    case "NoState":
+    case "Stopped":
+    case "":
+      return {
+        tone: "busy",
+        busy: true,
+        waiting: true,
+        retry: false,
+        title: "Connecting to your tailnet…",
+        text: host
+          ? `Setting up the private tunnel from this computer to ${host}. No Tailscale app is needed.`
+          : "Setting up the embedded Tailscale tunnel. No Tailscale app is needed.",
+      };
+    case "NotStarted":
+      return {
+        tone: "warn",
+        busy: false,
+        waiting: false,
+        retry: true,
+        title: "Tunnel not started",
+        text: "Save the server address in Settings to connect.",
+      };
     default:
-      return ["Not connected", "The tunnel is not running."];
+      return {
+        tone: "warn",
+        busy: false,
+        waiting: false,
+        retry: true,
+        title: "Tunnel not connected",
+        text: `The tunnel is in state “${tunnel.state}”. Retry or check Settings.`,
+      };
   }
 }
 
-function renderTunnel(tunnel, prefix) {
-  const [title, text] = stateLabel(tunnel);
-  if (prefix === "status") {
-    $("status-title").textContent = title;
-    $("status-text").textContent = text;
-  } else {
-    $("settings-tunnel-state").textContent = `${title}. ${text}`;
-  }
-
+function renderAuth(tunnel, prefix) {
   const authBox = $(`${prefix}-auth`);
   const authUrl = $(`${prefix}-auth-url`);
   if (tunnel.auth_url) {
@@ -56,13 +115,57 @@ function renderTunnel(tunnel, prefix) {
   } else {
     authBox.hidden = true;
   }
+}
 
-  const errId = prefix === "status" ? "status-error" : "settings-tunnel-error";
-  if (tunnel.state === "Error") {
-    setError(errId, tunnel.error || "The tunnel helper failed.");
+function clearSlow() {
+  clearTimeout(slowTimer);
+  slowTimer = null;
+  slowArmed = false;
+  slowShown = false;
+  $("status-slow").hidden = true;
+}
+
+function renderStatus(tunnel, cfg) {
+  const m = statusModel(tunnel, cfg);
+  $("view-status").dataset.tone = m.tone;
+  $("status-title").textContent = m.title;
+  $("status-text").textContent = m.text;
+  $("status-spinner").hidden = !m.busy;
+  renderAuth(tunnel, "status");
+  setError(
+    "status-error",
+    tunnel.state === "Error" ? tunnel.error || "The tunnel helper failed." : ""
+  );
+
+  if (m.waiting) {
+    // Arm once per connecting phase: state changes within the handshake
+    // (Starting -> NoState -> Stopped) must not restart the clock.
+    if (!slowArmed) {
+      slowArmed = true;
+      slowShown = false;
+      slowTimer = setTimeout(() => {
+        slowShown = true;
+        if (currentView === "status") {
+          $("status-slow").hidden = false;
+          $("status-retry").hidden = false;
+        }
+      }, SLOW_HINT_MS);
+    }
+    $("status-retry").hidden = !slowShown;
   } else {
-    setError(errId, "");
+    clearSlow();
+    $("status-retry").hidden = !m.retry;
   }
+}
+
+function renderSettingsTunnel(tunnel, cfg) {
+  const m = statusModel(tunnel, cfg);
+  $("settings-tunnel-state").textContent = `${m.title.replace(/…$/, "")}. ${m.text}`;
+  renderAuth(tunnel, "settings");
+  setError(
+    "settings-tunnel-error",
+    tunnel.state === "Error" ? tunnel.error || "The tunnel helper failed." : ""
+  );
 }
 
 function fillSetupForm(cfg) {
@@ -88,7 +191,7 @@ function render(newState) {
 
   if (currentView === "settings") {
     fillSettingsForm(state.config);
-    renderTunnel(state.tunnel, "settings");
+    renderSettingsTunnel(state.tunnel, state.config);
     return;
   }
   if (currentView === "setup") {
@@ -96,7 +199,7 @@ function render(newState) {
     return;
   }
   if (currentView === "status") {
-    renderTunnel(state.tunnel, "status");
+    renderStatus(state.tunnel, state.config);
   }
 }
 
@@ -120,6 +223,14 @@ async function copyText(text, button) {
 async function wire() {
   const params = new URLSearchParams(location.search);
   const view = params.get("view");
+
+  // Register before the snapshot: the sidecar only emits changes, so an
+  // event that lands between the snapshot and the listener would be lost.
+  await listen("tunnel-state", (event) => {
+    if (!state) return;
+    state.tunnel = event.payload;
+    render(state);
+  });
   const initial = await invoke("app_state");
 
   if (view === "settings") {
@@ -137,12 +248,6 @@ async function wire() {
     render(initial);
     $("setup-address").focus();
   }
-
-  await listen("tunnel-state", (event) => {
-    if (!state) return;
-    state.tunnel = event.payload;
-    render(state);
-  });
 
   $("setup-form").addEventListener("submit", async (event) => {
     event.preventDefault();

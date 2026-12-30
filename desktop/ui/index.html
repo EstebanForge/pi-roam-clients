@@ -83,9 +83,14 @@
         </form>
       </section>
 
-      <section id="view-status" class="card" hidden>
-        <h2 id="status-title">Connecting…</h2>
-        <p class="hint" id="status-text">Starting the embedded Tailscale tunnel.</p>
+      <section id="view-status" class="card" data-tone="busy" hidden>
+        <div class="status-head">
+          <span class="spinner" id="status-spinner" aria-hidden="true"></span>
+          <div>
+            <h2 id="status-title">Connecting to your tailnet…</h2>
+            <p class="hint" id="status-text">Setting up the embedded Tailscale tunnel.</p>
+          </div>
+        </div>
         <div id="status-auth" class="auth" hidden>
           <code class="url" id="status-auth-url"></code>
           <div class="actions">
@@ -94,32 +99,35 @@
           </div>
         </div>
         <p class="error" id="status-error" role="alert" hidden></p>
+        <p class="hint small slow" id="status-slow" hidden>
+          Taking longer than usual. You can retry or check the address in Settings.
+        </p>
         <div class="actions">
-          <button type="button" id="status-retry">Retry</button>
+          <button type="button" id="status-retry" hidden>Retry</button>
           <button type="button" id="status-settings">Settings</button>
         </div>
 
-        <hr />
-
-        <h3>Sign in to Pi Roam</h3>
-        <p class="hint">
-          After the tunnel is up, Pi Roam asks you to sign in. Paste a sign-in link here (Your settings →
-          Sign-ins and security → Sign in another device).
-        </p>
-        <form id="status-link-form">
-          <input
-            id="status-link"
-            type="text"
-            placeholder="https://…/_pi-roam/sign-in/link/…"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-          <div class="actions">
-            <button type="submit">Sign in with link</button>
-          </div>
-          <p class="error" id="status-link-error" role="alert" hidden></p>
-        </form>
+        <details class="signin">
+          <summary>Already have a Pi Roam sign-in link?</summary>
+          <p class="hint">
+            Paste the link from Pi Roam (Your settings → Sign-ins and security → Sign in another device). You only
+            need this if Pi Roam asks you to sign in.
+          </p>
+          <form id="status-link-form">
+            <input
+              id="status-link"
+              type="text"
+              placeholder="https://…/_pi-roam/sign-in/link/…"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <div class="actions">
+              <button type="submit">Sign in with link</button>
+            </div>
+            <p class="error" id="status-link-error" role="alert" hidden></p>
+          </form>
+        </details>
       </section>
 
       <section id="view-settings" class="card" hidden>

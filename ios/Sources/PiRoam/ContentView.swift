@@ -239,22 +239,28 @@ struct InlineError: View {
 @MainActor
 private func statusTitle(_ state: String) -> String {
     switch state {
-    case "Starting": return "Connecting…"
-    case "NeedsLogin": return "Approve this device in Tailscale"
+    case "Starting", "NoState", "Stopped", "": return "Connecting to your tailnet…"
+    case "NeedsLogin", "NeedsMachineAuth": return "Approve this device in Tailscale"
     case "Running": return "Connected"
     case "Error": return "Tunnel error"
-    default: return "Not connected"
+    case "NotStarted": return "Tunnel not started"
+    default: return "Tunnel not connected"
     }
 }
 
 @MainActor
 private func statusDetail(_ model: AppModel) -> String {
     switch model.tunnel.state {
-    case "Starting": return "Starting the embedded Tailscale tunnel."
-    case "NeedsLogin": return "Open the Tailscale sign-in page and approve this device. The app connects automatically after approval."
+    case "Starting", "NoState", "Stopped", "":
+        return "Setting up the private tunnel to your Pi. No Tailscale app is needed."
+    case "NeedsLogin":
+        return "Open the Tailscale sign-in page and approve this device. The app connects automatically after approval."
+    case "NeedsMachineAuth":
+        return "A tailnet admin needs to approve this device in the Tailscale admin console. The app connects automatically after approval."
     case "Running": return "Opening Pi Roam…"
     case "Error": return model.tunnel.error.isEmpty ? "The embedded tunnel could not connect." : model.tunnel.error
-    default: return "The tunnel is not running."
+    case "NotStarted": return "No tunnel is running. Enter the server address to connect."
+    default: return "The tunnel is in state \"\(model.tunnel.state)\". Retry or check Settings."
     }
 }
 
@@ -262,10 +268,16 @@ private func statusDetail(_ model: AppModel) -> String {
 private func statusColor(_ state: String) -> Color {
     switch state {
     case "Running": return .green
-    case "NeedsLogin": return .orange
+    case "NeedsLogin", "NeedsMachineAuth": return .orange
     case "Error": return .red
     default: return .secondary
     }
+}
+
+// Handshake phase: no person has to act, so Stop stays reachable.
+@MainActor
+private func isConnecting(_ state: String) -> Bool {
+    ["Starting", "NoState", "Stopped", ""].contains(state)
 }
 
 struct LoadErrorView: View {
@@ -455,7 +467,8 @@ struct StatusView: View {
     @State private var showingSignIn = false
 
     private var isWorking: Bool {
-        ["Starting", "NeedsLogin", "Running"].contains(model.tunnel.state)
+        isConnecting(model.tunnel.state)
+            || ["NeedsLogin", "NeedsMachineAuth", "Running"].contains(model.tunnel.state)
     }
 
     var body: some View {
@@ -520,7 +533,7 @@ struct StatusView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                     }
-                    if model.tunnel.state == "Starting" {
+                    if isConnecting(model.tunnel.state) {
                         Button {
                             model.stop()
                         } label: {

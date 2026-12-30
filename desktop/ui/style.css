@@ -9,6 +9,7 @@
   --accent-text: #ffffff;
   --danger: #c62828;
   --ok: #2e7d32;
+  --warn: #9a5b00;
   --code: #ececf0;
 }
 
@@ -23,6 +24,7 @@
     --accent-text: #0b1220;
     --danger: #ff6b6b;
     --ok: #7bd88f;
+    --warn: #f0b95a;
     --code: #2b2b32;
   }
 }
@@ -86,6 +88,74 @@ body {
 .card h3 {
   margin: 0 0 6px;
   font-size: 15px;
+}
+
+.status-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.status-head h2 {
+  margin: 0 0 6px;
+}
+
+.spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-tone="ok"] .spinner {
+  border-top-color: var(--ok);
+}
+
+[data-tone="warn"] .spinner {
+  border-top-color: var(--warn);
+}
+
+[data-tone="ok"] #status-title {
+  color: var(--ok);
+}
+
+[data-tone="warn"] #status-title {
+  color: var(--warn);
+}
+
+[data-tone="error"] #status-title {
+  color: var(--danger);
+}
+
+details.signin {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+details.signin summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+details.signin[open] summary {
+  margin-bottom: 10px;
+}
+
+details.signin form {
+  margin-top: 8px;
 }
 
 .hint {
