@@ -2,6 +2,37 @@
 <resources>
     <string name="app_name">Pi Roam</string>
     <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="stop">Stop</string>
     <string name="bad_url">Enter the https URL shown by tailscale serve</string>
     <string name="settings">Settings</string>
+    <string name="navigate_back">Back</string>
+
+    <string name="setup_title">Connect to your server</string>
+    <string name="setup_subtitle">Enter your Pi Roam server address, or paste a sign-in link.</string>
+    <string name="server_label">Server address</string>
+    <string name="server_helper">Bare host names get https and port 48444.</string>
+    <string name="server_hint">yourbox.your-tailnet.ts.net</string>
+    <string name="embedded_title">Use the embedded tailnet</string>
+    <string name="embedded_supporting">Joins your tailnet directly. No Tailscale app needed.</string>
+    <string name="advanced">Advanced</string>
+    <string name="local_port_label">Local port</string>
+    <string name="local_port_helper">Loopback port for the embedded tunnel. Change it only if another app holds it.</string>
+    <string name="device_name_label">Device name</string>
+    <string name="device_name_helper">Shown in Tailscale. Empty uses pi-roam-&lt;phone model&gt;.</string>
+    <string name="signin_link_label">Sign-in link (optional)</string>
+    <string name="signin_link_helper">Paste a link from Pi Roam or another signed-in device.</string>
+    <string name="paste_link">Paste link from clipboard</string>
+    <string name="signin_link_error">Enter the full https sign-in link</string>
+    <string name="forget_tailnet">Forget tailnet device</string>
+    <string name="desktop_link">Pi Roam Desktop for computers</string>
+    <string name="config_file">Config file: %1$s</string>
+
+    <string name="tunnel_title">Pi Roam</string>
+    <string name="signed_out">Signed out</string>
+    <string name="sign_in">Sign in</string>
+    <string name="open_signin_title">Open sign-in link</string>
+    <string name="open_signin_message">Paste the sign-in link from your Pi Roam server or another signed-in device.</string>
+    <string name="open">Open</string>
+    <string name="signin_dialog_hint">https://…/_pi-roam/sign-in/owner/#…</string>
 </resources>

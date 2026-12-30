@@ -1,7 +1,6 @@
 package xyz.actitud.piroamshell
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
@@ -9,12 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -29,15 +29,16 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import android.window.OnBackInvokedCallback
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import tsbridge.Tsbridge
 import java.io.File
 import java.io.IOException
@@ -49,7 +50,7 @@ import kotlin.concurrent.thread
 // Pi Roam Android shell: one Activity, one WebView. The server address and
 // tunnel settings live in Android/data/xyz.actitud.piroamshell/files/config.json
 // and are editable in the in-app settings screen too.
-class MainActivity : Activity() {
+class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("pi-roam", Context.MODE_PRIVATE) }
 
@@ -79,6 +80,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (showingSetup) {
+                    if (AppConfigStore.load(this@MainActivity).serverUrl.isNotEmpty()) {
+                        leaveSetup()
+                    } else {
+                        finish()
+                    }
+                    return
+                }
+                val w = web
+                if (w != null && w.canGoBack()) w.goBack() else finish()
+            }
+        })
         AppConfigStore.ensureTemplate(this)
         lastConfigMtime = AppConfigStore.file(this).lastModified()
         var config = AppConfigStore.load(this)
@@ -241,221 +256,60 @@ class MainActivity : Activity() {
 
     private fun showTunnelScreen(message: String) {
         showingSetup = false
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(24), dp(28), dp(24))
-        }
-        content.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_foreground)
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
-        })
-        content.addView(TextView(this).apply {
-            text = "Pi Roam"
-            textSize = 20f
-            setTextColor(Color.parseColor("#d7deea"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) }
-        })
-        val status = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(Color.parseColor("#62747f"))
-            setPadding(dp(8), dp(16), dp(8), dp(8))
-        }
+        val view = layoutInflater.inflate(R.layout.screen_tunnel, null)
+        val status = view.findViewById<TextView>(R.id.tunnel_status)
+        status.text = message
         tunnelStatus = status
-        content.addView(status)
-        val stop = Button(this).apply {
-            text = "Stop"
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(16) }
-        }
-        content.addView(stop)
-        stop.setOnClickListener {
+        view.findViewById<MaterialButton>(R.id.tunnel_stop).setOnClickListener {
             tunnelGen++
             thread { Tsbridge.stop() }
             TsnetService.stop(this)
             tunnelStatus = null
             showSetup(null, canCancel = true)
         }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0b1c24"))
-            isFillViewport = true
-        }.also {
-            it.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-        fitSystemBars(scroll)
-        setContentView(scroll)
+        fitSystemBars(view)
+        setContentView(view)
     }
 
     private fun showSetup(pendingLink: String?, canCancel: Boolean) {
         showingSetup = true
         val cfg = AppConfigStore.load(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(24), dp(28), dp(24))
+        val view = layoutInflater.inflate(R.layout.screen_setup, null)
+
+        val toolbar = view.findViewById<MaterialToolbar>(R.id.setup_toolbar)
+        toolbar.title = if (canCancel) getString(R.string.settings) else getString(R.string.setup_title)
+        if (canCancel) {
+            toolbar.setNavigationOnClickListener { leaveSetup() }
+        } else {
+            toolbar.navigationIcon = null
         }
-        content.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_foreground)
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
-        })
-        content.addView(TextView(this).apply {
-            text = "Pi Roam"
-            textSize = 26f
-            setTextColor(Color.parseColor("#d7deea"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(16) }
-        })
-        content.addView(TextView(this).apply {
-            text = "Enter your Pi Roam server address, or open a sign-in link. Bare host names get https and port 48444."
-            textSize = 15f
-            setTextColor(Color.parseColor("#62747f"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        })
-        val input = EditText(this).apply {
-            hint = "yourbox.your-tailnet.ts.net"
-            setSingleLine(true)
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setTextColor(Color.parseColor("#d7deea"))
-            setHintTextColor(Color.parseColor("#62747f"))
-            textSize = 15f
-            setText(pendingLink?.let { NavGuard.originOf(it) } ?: cfg.serverUrl)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#11242e"))
-                cornerRadius = dp(12).toFloat()
-            }
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(28) }
+
+        val serverLayout = view.findViewById<TextInputLayout>(R.id.server_layout)
+        val input = view.findViewById<TextInputEditText>(R.id.server_input)
+        input.setText(pendingLink?.let { NavGuard.originOf(it) } ?: cfg.serverUrl)
+        clearErrorOnEdit(input, serverLayout)
+
+        val embedded = view.findViewById<MaterialSwitch>(R.id.embedded_switch)
+        embedded.isChecked = cfg.useEmbeddedTailnet
+
+        val advancedToggle = view.findViewById<MaterialButton>(R.id.advanced_toggle)
+        val advancedBox = view.findViewById<View>(R.id.advanced_box)
+        advancedToggle.setOnClickListener {
+            val show = advancedBox.visibility != View.VISIBLE
+            advancedBox.visibility = if (show) View.VISIBLE else View.GONE
+            advancedToggle.setIconResource(if (show) R.drawable.ic_expand_less else R.drawable.ic_expand_more)
         }
-        content.addView(input)
-        val embedded = CheckBox(this).apply {
-            text = "Use the embedded tailnet (joins your tailnet directly)"
-            textSize = 14f
-            setTextColor(Color.parseColor("#62747f"))
-            isChecked = cfg.useEmbeddedTailnet
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(14) }
-        }
-        content.addView(embedded)
-        val advanced = TextView(this).apply {
-            text = "Advanced"
-            textSize = 13f
-            setTextColor(Color.parseColor("#62747f"))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(14) }
-        }
-        content.addView(advanced)
-        val advancedBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        val portRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
-        }
-        portRow.addView(TextView(this).apply {
-            text = "Local port"
-            textSize = 14f
-            setTextColor(Color.parseColor("#62747f"))
-        })
-        val portInput = EditText(this).apply {
-            setText(cfg.localPort.toString())
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setTextColor(Color.parseColor("#d7deea"))
-            textSize = 14f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#11242e"))
-                cornerRadius = dp(10).toFloat()
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
-        }
-        portRow.addView(portInput)
-        advancedBox.addView(portRow)
-        val deviceRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
-        }
-        deviceRow.addView(TextView(this).apply {
-            text = "Device name"
-            textSize = 14f
-            setTextColor(Color.parseColor("#62747f"))
-        })
-        val deviceInput = EditText(this).apply {
-            hint = "pi-roam-<model>"
-            setSingleLine(true)
-            setText(cfg.deviceName)
-            setTextColor(Color.parseColor("#d7deea"))
-            setHintTextColor(Color.parseColor("#62747f"))
-            textSize = 14f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#11242e"))
-                cornerRadius = dp(10).toFloat()
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
-        }
-        deviceRow.addView(deviceInput)
-        advancedBox.addView(deviceRow)
-        content.addView(advancedBox)
-        advanced.setOnClickListener {
-            advancedBox.visibility = if (advancedBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        val signInRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(14) }
-        }
-        val signInInput = EditText(this).apply {
-            hint = "Sign-in link (optional)"
-            setSingleLine(true)
-            setTextColor(Color.parseColor("#d7deea"))
-            setHintTextColor(Color.parseColor("#62747f"))
-            textSize = 14f
-            setText(pendingLink ?: "")
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#11242e"))
-                cornerRadius = dp(10).toFloat()
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        signInRow.addView(signInInput)
-        val paste = Button(this).apply {
-            text = "Paste"
-            isAllCaps = false
-            textSize = 13f
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { marginStart = dp(8) }
-        }
-        signInRow.addView(paste)
-        content.addView(signInRow)
-        paste.setOnClickListener {
+
+        val portInput = view.findViewById<TextInputEditText>(R.id.port_input)
+        portInput.setText(cfg.localPort.toString())
+        val deviceInput = view.findViewById<TextInputEditText>(R.id.device_input)
+        deviceInput.setText(cfg.deviceName)
+
+        val signinLayout = view.findViewById<TextInputLayout>(R.id.signin_layout)
+        val signInInput = view.findViewById<TextInputEditText>(R.id.signin_input)
+        signInInput.setText(pendingLink ?: "")
+        clearErrorOnEdit(signInInput, signinLayout)
+        signinLayout.setEndIconOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
             if (text.isNotEmpty()) {
@@ -465,86 +319,15 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val connect = Button(this).apply {
-            text = getString(R.string.connect)
-            isAllCaps = false
-            textSize = 16f
-            setTextColor(Color.parseColor("#071219"))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#409dd4"))
-                cornerRadius = dp(12).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) }
-        }
-        content.addView(connect)
-        if (canCancel) {
-            val cancel = Button(this).apply {
-                text = "Cancel"
-                isAllCaps = false
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(6) }
-            }
-            content.addView(cancel)
-            cancel.setOnClickListener {
-                showingSetup = false
-                val origin = appOrigin
-                val link = pendingSignInUrl
-                if (web != null && origin != null) {
-                    setContentView(webRoot)
-                    loadTarget(origin, serverUrl, link)
-                } else {
-                    val config = AppConfigStore.load(this)
-                    if (config.serverUrl.isNotEmpty()) connect(config, null) else showSetup(null, false)
-                }
-            }
-        }
-        val forget = TextView(this).apply {
-            text = "Forget tailnet device"
-            textSize = 13f
-            setTextColor(Color.parseColor("#62747f"))
-            setPadding(dp(4), dp(16), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        }
-        content.addView(forget)
-        forget.setOnClickListener {
-            tunnelGen++
-            thread {
-                Tsbridge.signOut(filesDir.absolutePath + "/tsnet")
-            }
-            TsnetService.stop(this)
-            showSetup(null, canCancel)
-        }
-        val desktop = TextView(this).apply {
-            text = "Pi Roam Desktop for computers"
-            textSize = 13f
-            setTextColor(Color.parseColor("#4d9abf"))
-            setPadding(dp(4), dp(16), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        }
-        content.addView(desktop)
-        desktop.setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EstebanForge/pi-roam-clients")))
-        }
-        content.addView(TextView(this).apply {
-            text = "Config file: " + AppConfigStore.file(this@MainActivity).absolutePath
-            textSize = 11f
-            setTextColor(Color.parseColor("#46545f"))
-            setPadding(dp(4), dp(12), dp(4), dp(4))
-        })
+
+        val connect = view.findViewById<MaterialButton>(R.id.connect_button)
         connect.setOnClickListener {
             val rawLink = signInInput.text.toString().trim()
             var urlText = input.text.toString().trim()
             if (rawLink.isNotEmpty()) {
                 val linkOrigin = NavGuard.originOf(rawLink)
                 if (linkOrigin == null) {
-                    signInInput.error = "Enter the full https sign-in link"
+                    signinLayout.error = getString(R.string.signin_link_error)
                     return@setOnClickListener
                 }
                 if (urlText.isEmpty() || NavGuard.originOf(urlText) != linkOrigin) {
@@ -554,7 +337,7 @@ class MainActivity : Activity() {
             }
             val url = normalizeServerUrl(urlText)
             if (url == null) {
-                input.error = getString(R.string.bad_url)
+                serverLayout.error = getString(R.string.bad_url)
                 return@setOnClickListener
             }
             val port = portInput.text.toString().trim().toIntOrNull()?.takeIf { it in 1024..65535 }
@@ -567,14 +350,52 @@ class MainActivity : Activity() {
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) { connect.performClick(); true } else false
         }
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0b1c24"))
-            isFillViewport = true
-        }.also {
-            it.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val cancel = view.findViewById<MaterialButton>(R.id.cancel_button)
+        if (canCancel) {
+            cancel.visibility = View.VISIBLE
+            cancel.setOnClickListener { leaveSetup() }
         }
-        fitSystemBars(scroll)
-        setContentView(scroll)
+
+        view.findViewById<MaterialButton>(R.id.forget_button).setOnClickListener {
+            tunnelGen++
+            thread {
+                Tsbridge.signOut(filesDir.absolutePath + "/tsnet")
+            }
+            TsnetService.stop(this)
+            showSetup(null, canCancel)
+        }
+        view.findViewById<MaterialButton>(R.id.desktop_button).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/EstebanForge/pi-roam-clients")))
+        }
+        view.findViewById<TextView>(R.id.config_path).text =
+            getString(R.string.config_file, AppConfigStore.file(this).absolutePath)
+
+        fitSystemBars(view)
+        setContentView(view)
+    }
+
+    private fun clearErrorOnEdit(input: TextInputEditText, layout: TextInputLayout) {
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (layout.error != null) layout.error = null
+            }
+        })
+    }
+
+    private fun leaveSetup() {
+        showingSetup = false
+        val origin = appOrigin
+        val link = pendingSignInUrl
+        if (web != null && origin != null) {
+            setContentView(webRoot)
+            loadTarget(origin, serverUrl, link)
+        } else {
+            val config = AppConfigStore.load(this)
+            if (config.serverUrl.isNotEmpty()) connect(config, null) else showSetup(null, false)
+        }
     }
 
     private fun handleSignInLink(raw: String) {
@@ -686,33 +507,12 @@ class MainActivity : Activity() {
         root.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
         ))
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#11242e"))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            visibility = View.GONE
+        val bar = layoutInflater.inflate(R.layout.bar_signed_out, root, false)
+        bar.visibility = View.GONE
+        bar.findViewById<MaterialButton>(R.id.signed_out_signin).setOnClickListener { showSignInDialog() }
+        bar.findViewById<MaterialButton>(R.id.signed_out_settings).setOnClickListener {
+            showSetup(null, canCancel = true)
         }
-        bar.addView(TextView(this).apply {
-            text = "Signed out"
-            textSize = 13f
-            setTextColor(Color.parseColor("#d7deea"))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val signIn = Button(this).apply {
-            text = "Sign in"
-            isAllCaps = false
-            textSize = 13f
-        }
-        signIn.setOnClickListener { showSignInDialog() }
-        bar.addView(signIn)
-        val settings = Button(this).apply {
-            text = "Settings"
-            isAllCaps = false
-            textSize = 13f
-        }
-        settings.setOnClickListener { showSetup(null, canCancel = true) }
-        bar.addView(settings)
         signedOutBar = bar
         root.addView(bar, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM,
@@ -720,7 +520,6 @@ class MainActivity : Activity() {
         webRoot = root
         fitSystemBars(root)
         setContentView(root)
-        syncBackInvocation()
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
         loadTarget(baseUrl, serverUrl, link)
@@ -738,21 +537,30 @@ class MainActivity : Activity() {
     private fun showSignInDialog() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
-        val input = EditText(this).apply {
-            hint = "https://…/_pi-roam/sign-in/owner/#…"
-            setSingleLine(true)
-            if (clip.contains("/_pi-roam/")) setText(clip)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Open sign-in link")
-            .setMessage("Paste the sign-in link from your Pi Roam server or another signed-in device.")
-            .setView(input)
-            .setPositiveButton("Open") { _, _ ->
+        val dialogView = layoutInflater.inflate(R.layout.dialog_sign_in, null)
+        val layout = dialogView.findViewById<TextInputLayout>(R.id.dialog_signin_layout)
+        val input = dialogView.findViewById<TextInputEditText>(R.id.dialog_signin_input)
+        if (clip.contains("/_pi-roam/")) input.setText(clip)
+        clearErrorOnEdit(input, layout)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.open_signin_title)
+            .setMessage(R.string.open_signin_message)
+            .setView(dialogView)
+            .setPositiveButton(R.string.open, null)
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val link = input.text.toString().trim()
-                if (link.isNotEmpty()) handleSignInLink(link)
+                if (link.isEmpty()) {
+                    layout.error = getString(R.string.signin_link_error)
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                handleSignInLink(link)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+        dialog.show()
     }
 
     // Only the configured origin renders in the bridged WebView. Links to
@@ -786,12 +594,10 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                syncBackInvocation()
                 checkSignedOut(view)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                syncBackInvocation()
             }
 
             override fun onReceivedError(
@@ -908,55 +714,6 @@ class MainActivity : Activity() {
             "</div></body></html>"
     }
 
-    private var backCallback: OnBackInvokedCallback? = null
-
-    private fun syncBackInvocation() {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
-        val canBack = web?.canGoBack() ?: false
-        val registered = backCallback
-        if (canBack && registered == null) {
-            val cb = OnBackInvokedCallback {
-                val w = web
-                if (w != null && w.canGoBack()) {
-                    w.goBack()
-                } else {
-                    finish()
-                }
-            }
-            backCallback = cb
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                cb,
-            )
-        } else if (!canBack && registered != null) {
-            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(registered)
-            backCallback = null
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (showingSetup) {
-            val config = AppConfigStore.load(this)
-            if (config.serverUrl.isNotEmpty()) {
-                showingSetup = false
-                val origin = appOrigin
-                if (web != null && origin != null) {
-                    setContentView(webRoot)
-                    loadTarget(origin, serverUrl, pendingSignInUrl)
-                    return
-                }
-            }
-        }
-        val w = web
-        if (w != null && w.canGoBack()) {
-            w.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
-        }
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(
         requestCode: Int,
@@ -994,7 +751,6 @@ class MainActivity : Activity() {
         cb.onReceiveValue(uris.toTypedArray())
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val ACTION_SETTINGS = "xyz.actitud.piroamshell.action.SETTINGS"

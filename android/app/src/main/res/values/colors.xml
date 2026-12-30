@@ -1,4 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_bg">#0f1115</color>
+    <!-- Launcher / splash background matches the dark surface so the app
+         opens without a color flash. -->
+    <color name="ic_launcher_bg">#0f1418</color>
+
+    <!-- Material 3 dark color roles, seeded from the Pi Roam blue (#409dd4)
+         with the brand yellow kept as the tertiary accent. -->
+    <color name="md_primary">#93d2f4</color>
+    <color name="md_on_primary">#00354a</color>
+    <color name="md_primary_container">#004d6a</color>
+    <color name="md_on_primary_container">#c8e7ff</color>
+    <color name="md_secondary">#b5cad8</color>
+    <color name="md_on_secondary">#20333f</color>
+    <color name="md_secondary_container">#364955</color>
+    <color name="md_on_secondary_container">#d1e5f3</color>
+    <color name="md_tertiary">#f2c46a</color>
+    <color name="md_on_tertiary">#422c00</color>
+    <color name="md_tertiary_container">#5e4200</color>
+    <color name="md_on_tertiary_container">#ffdea6</color>
+    <color name="md_error">#ffb4ab</color>
+    <color name="md_on_error">#690005</color>
+    <color name="md_error_container">#93000a</color>
+    <color name="md_on_error_container">#ffdad6</color>
+    <color name="md_background">#0f1418</color>
+    <color name="md_on_background">#dfe3e8</color>
+    <color name="md_surface">#0f1418</color>
+    <color name="md_on_surface">#dfe3e8</color>
+    <color name="md_surface_variant">#3f484f</color>
+    <color name="md_on_surface_variant">#bfc8d0</color>
+    <color name="md_outline">#89929a</color>
+    <color name="md_outline_variant">#3f484f</color>
+    <color name="md_surface_container_lowest">#0a0f12</color>
+    <color name="md_surface_container_low">#171c20</color>
+    <color name="md_surface_container">#1b2024</color>
+    <color name="md_surface_container_high">#262b2f</color>
+    <color name="md_surface_container_highest">#30363a</color>
+    <color name="md_inverse_surface">#dfe3e8</color>
+    <color name="md_inverse_on_surface">#2c3135</color>
+    <color name="md_inverse_primary">#00658a</color>
 </resources>

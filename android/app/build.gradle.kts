@@ -57,6 +57,10 @@ android {
 }
 
 dependencies {
-	implementation(files("libs/piroamtsnet.aar"))
+    implementation(files("libs/piroamtsnet.aar"))
+    // Material 3 components for the local tunnel and settings screens; the
+    // WebView shell itself stays framework-only.
+    implementation(libs.material)
+    implementation(libs.appcompat)
     testImplementation("junit:junit:4.13.2")
 }
