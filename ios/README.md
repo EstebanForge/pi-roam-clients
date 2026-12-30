@@ -9,7 +9,7 @@ iOS shell for Pi Roam, mirroring `android/`: a SwiftUI app with a WKWebView, plu
 | `tsnet/` | Go module: tsnet node + `httputil.ReverseProxy`, exported as a C archive (`cmd/lib`: `PiRoamStart/Stop/State/LoginURL/ProxyURL/SignOut`) |
 | `Sources/PiRoam/` | Swift app: `Config.swift` (JSON config and URL helpers), `Tunnel.swift` (Go bridge lifecycle and state polling), `WebView.swift` (WKWebView, origin jail, link handling), `LinkGuard.swift` (injected click/window.open guard), `ContentView.swift` (setup, status, settings) |
 | `Package.swift`, `xtool.yml`, `Info.plist` | xtool Swift package layout, bundle id `xyz.actitud.piroammobile` |
-| `Sources/PiRoam/Assets.xcassets` | App icon set (classic iPhone/iPad/marketing sizes, no alpha), compiled by the toolkit actool |
+| `Sources/PiRoam/Assets.xcassets` | App icon set (classic iPhone/iPad/marketing sizes, no alpha), the in-app `BrandMark` image, and the `AccentColor` tint; compiled by the toolkit actool |
 | `actool` | Asset-catalog dispatcher for SwiftBuild (answers the tag query, runs the Linux iOS toolkit actool) |
 | `scripts/build-tsnet.sh` | Builds `Frameworks/PiRoamTsnet.xcframework` on Linux (Go c-archive for ios/arm64 plus hand-assembled static XCFramework) |
 | `scripts/build-app.sh` | Builds the app with xtool, then compiles the app icon into `Assets.car` and `Info.plist` |

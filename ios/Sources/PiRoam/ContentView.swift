@@ -176,18 +176,7 @@ struct ContentView: View {
                     if let error = model.webError {
                         LoadErrorView(model: model, message: error)
                     }
-                    Button {
-                        model.showingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(10)
-                            .background(.black.opacity(0.55), in: Circle())
-                    }
-                    .padding(.trailing, 12)
-                    .padding(.top, 8)
-                    .accessibilityLabel("Settings")
+                    settingsButton
                 }
             } else if model.config.configured {
                 StatusView(model: model)
@@ -195,6 +184,7 @@ struct ContentView: View {
                 SetupView(model: model)
             }
         }
+        .tint(Color("AccentColor"))
         .sheet(isPresented: $model.showingSettings) {
             SettingsView(model: model)
         }
@@ -204,31 +194,136 @@ struct ContentView: View {
             }
         }
     }
+
+    private var settingsButton: some View {
+        Button {
+            model.showingSettings = true
+        } label: {
+            Image(systemName: "gearshape.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 40, height: 40)
+                .background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5))
+        }
+        .padding(.trailing, 12)
+        .padding(.top, 8)
+        .accessibilityLabel("Settings")
+    }
+}
+
+struct BrandMark: View {
+    var size: CGFloat = 88
+
+    var body: some View {
+        Image("BrandMark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+struct InlineError: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+@MainActor
+private func statusTitle(_ state: String) -> String {
+    switch state {
+    case "Starting": return "Connecting…"
+    case "NeedsLogin": return "Approve this device in Tailscale"
+    case "Running": return "Connected"
+    case "Error": return "Tunnel error"
+    default: return "Not connected"
+    }
+}
+
+@MainActor
+private func statusDetail(_ model: AppModel) -> String {
+    switch model.tunnel.state {
+    case "Starting": return "Starting the embedded Tailscale tunnel."
+    case "NeedsLogin": return "Open the Tailscale sign-in page and approve this device. The app connects automatically after approval."
+    case "Running": return "Opening Pi Roam…"
+    case "Error": return model.tunnel.error.isEmpty ? "The embedded tunnel could not connect." : model.tunnel.error
+    default: return "The tunnel is not running."
+    }
+}
+
+@MainActor
+private func statusColor(_ state: String) -> Color {
+    switch state {
+    case "Running": return .green
+    case "NeedsLogin": return .orange
+    case "Error": return .red
+    default: return .secondary
+    }
 }
 
 struct LoadErrorView: View {
     @ObservedObject var model: AppModel
     let message: String
     @State private var signInLink = ""
+    @State private var linkError = ""
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("Pi Roam is unreachable").font(.headline)
-            Text(message).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            TextField("Sign-in link", text: $signInLink)
+        VStack(spacing: 16) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(.secondary)
+            VStack(spacing: 6) {
+                Text("Pi Roam is unreachable")
+                    .font(.title3.bold())
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            TextField("Sign-in link", text: $signInLink, prompt: Text("https://…/_pi-roam/sign-in/…"))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
-            HStack {
-                Button("Retry") { model.start() }
-                Button("Sign in") {
-                    _ = model.submitSignInLink(signInLink)
+                .keyboardType(.URL)
+                .padding(12)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            if !linkError.isEmpty {
+                InlineError(message: linkError)
+            }
+            VStack(spacing: 10) {
+                Button {
+                    model.start()
+                } label: {
+                    Text("Try Again").frame(maxWidth: .infinity)
                 }
-                Button("Settings") { model.showingSettings = true }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                HStack(spacing: 10) {
+                    Button {
+                        linkError = model.submitSignInLink(signInLink) ?? ""
+                    } label: {
+                        Text("Sign In").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    Button {
+                        model.showingSettings = true
+                    } label: {
+                        Text("Settings").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
             }
         }
-        .padding(20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(24)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.35))
@@ -244,57 +339,111 @@ struct SetupView: View {
     @State private var localPort = "7832"
     @State private var signInLink = ""
     @State private var linkError = ""
+    @State private var showingAdvanced = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Enter the Tailscale address of the machine that runs Pi Roam. The app joins your tailnet itself, so no VPN app is needed.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    TextField("Tailscale address", text: $address)
+                    VStack(spacing: 12) {
+                        BrandMark(size: 88)
+                        Text("Pi Roam")
+                            .font(.title2.bold())
+                        Text("Connect to your Pi Roam server.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
+                }
+
+                Section {
+                    TextField("Server address", text: $address, prompt: Text("yourbox.your-tailnet.ts.net"))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .submitLabel(.go)
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
                 } header: {
-                    Text("Connect to Pi Roam")
+                    Text("Server")
+                } footer: {
+                    Text("Bare host names get https and port 48444.")
                 }
+
                 Section {
-                    Toggle("Use embedded Tailscale node", isOn: $embedded)
-                    TextField("Device name", text: $deviceName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Local tunnel port", text: $localPort)
-                        .keyboardType(.numberPad)
+                    Toggle("Use embedded tailnet", isOn: $embedded)
+                    DisclosureGroup("Advanced", isExpanded: $showingAdvanced) {
+                        TextField("Device name", text: $deviceName, prompt: Text("pi-roam-<model>"))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("Local port", text: $localPort)
+                            .keyboardType(.numberPad)
+                    }
                 } header: {
-                    Text("Advanced")
+                    Text("Tunnel")
+                } footer: {
+                    Text("Joins your tailnet directly. No Tailscale app needed.")
                 }
+
                 Section {
-                    Button("Connect") {
-                        model.saveAndReconnect(address: address, port: port, embedded: embedded, localPort: localPort, deviceName: deviceName)
-                    }
-                    if !model.errorMessage.isEmpty {
-                        Text(model.errorMessage).foregroundStyle(.red)
-                    }
-                }
-                Section {
-                    TextField("https://…/_pi-roam/sign-in/link/…", text: $signInLink)
+                    TextField("Sign-in link", text: $signInLink, prompt: Text("https://…/_pi-roam/sign-in/…"))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Use sign-in link") {
-                        linkError = model.submitSignInLink(signInLink) ?? ""
+                        .keyboardType(.URL)
+                    HStack {
+                        PasteButton(payloadType: String.self) { strings in
+                            if let text = strings.first {
+                                signInLink = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                linkError = ""
+                            }
+                        }
+                        Spacer()
+                        Button("Use Link") {
+                            linkError = model.submitSignInLink(signInLink) ?? ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(signInLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if !linkError.isEmpty {
-                        Text(linkError).foregroundStyle(.red)
+                        InlineError(message: linkError)
                     }
                 } header: {
-                    Text("Have a sign-in link?")
+                    Text("Sign-in link")
                 } footer: {
-                    Text("Paste the link from Pi Roam (Your settings, Sign-ins and security, Sign in another device). It also fills in the server address.")
+                    Text("Optional. Paste a link from Pi Roam (Settings, Sign-ins and security, Sign in another device). It also fills in the server address.")
+                }
+
+                if !model.errorMessage.isEmpty {
+                    Section {
+                        InlineError(message: model.errorMessage)
+                    }
                 }
             }
-            .navigationTitle("Pi Roam")
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    model.saveAndReconnect(
+                        address: address,
+                        port: port,
+                        embedded: embedded,
+                        localPort: localPort,
+                        deviceName: deviceName
+                    )
+                } label: {
+                    Text("Connect")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+            }
         }
     }
 }
@@ -303,60 +452,136 @@ struct StatusView: View {
     @ObservedObject var model: AppModel
     @State private var signInLink = ""
     @State private var linkError = ""
+    @State private var showingSignIn = false
 
-    private var title: String {
-        switch model.tunnel.state {
-        case "Starting": return "Connecting…"
-        case "NeedsLogin": return "Approve this device in Tailscale"
-        case "Running": return "Connected"
-        case "Error": return "Tunnel error"
-        default: return "Not connected"
-        }
-    }
-
-    private var text: String {
-        switch model.tunnel.state {
-        case "Starting": return "Starting the embedded Tailscale tunnel."
-        case "NeedsLogin": return "Open the Tailscale sign-in page and approve this device. The app connects automatically after approval."
-        case "Running": return "Opening Pi Roam…"
-        case "Error": return model.tunnel.error.isEmpty ? "The embedded tunnel could not connect." : model.tunnel.error
-        default: return "The tunnel is not running."
-        }
+    private var isWorking: Bool {
+        ["Starting", "NeedsLogin", "Running"].contains(model.tunnel.state)
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text(title).font(.headline)
-                    Text(text).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(spacing: 0) {
+                BrandMark(size: 96)
+                    .padding(.top, 48)
+                Text("Pi Roam")
+                    .font(.title2.bold())
+                    .padding(.top, 20)
+                Text(statusTitle(model.tunnel.state))
+                    .font(.headline)
+                    .padding(.top, 14)
+                Text(statusDetail(model))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 8)
+
+                if isWorking {
+                    ProgressView()
+                        .controlSize(.large)
+                        .padding(.top, 28)
+                } else if model.tunnel.state == "Error" {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.orange)
+                        .padding(.top, 24)
+                }
+
+                VStack(spacing: 12) {
                     if !model.tunnel.authUrl.isEmpty, let url = URL(string: model.tunnel.authUrl) {
-                        Button("Open Tailscale sign-in page") {
+                        Button {
                             UIApplication.shared.open(url)
+                        } label: {
+                            Label("Open Tailscale Sign-in Page", systemImage: "arrow.up.right.square")
+                                .frame(maxWidth: .infinity)
                         }
-                        Text(model.tunnel.authUrl).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        Text(model.tunnel.authUrl)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .multilineTextAlignment(.center)
                     }
-                    Button("Retry") { model.start() }
-                    Button("Settings") { model.showingSettings = true }
+                    if model.tunnel.authUrl.isEmpty {
+                        Button {
+                            model.start()
+                        } label: {
+                            Text("Retry").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    } else {
+                        Button {
+                            model.start()
+                        } label: {
+                            Text("Retry").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    }
+                    if model.tunnel.state == "Starting" {
+                        Button {
+                            model.stop()
+                        } label: {
+                            Text("Stop").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    }
+                    Button {
+                        model.showingSettings = true
+                    } label: {
+                        Text("Settings").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
-                Section {
-                    TextField("https://…/_pi-roam/sign-in/link/…", text: $signInLink)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Sign in with link") {
-                        linkError = model.submitSignInLink(signInLink) ?? ""
+                .padding(.top, 28)
+                .padding(.horizontal, 24)
+
+                DisclosureGroup(isExpanded: $showingSignIn) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        TextField("Sign-in link", text: $signInLink, prompt: Text("https://…/_pi-roam/sign-in/…"))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .padding(12)
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        HStack {
+                            PasteButton(payloadType: String.self) { strings in
+                                if let text = strings.first {
+                                    signInLink = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    linkError = ""
+                                }
+                            }
+                            Spacer()
+                            Button("Sign In") {
+                                linkError = model.submitSignInLink(signInLink) ?? ""
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(signInLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        if !linkError.isEmpty {
+                            InlineError(message: linkError)
+                        }
                     }
-                    if !linkError.isEmpty {
-                        Text(linkError).foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("Sign in to Pi Roam")
-                } footer: {
-                    Text("Paste a sign-in link from Pi Roam (Your settings, Sign-ins and security, Sign in another device).")
+                    .padding(.top, 12)
+                } label: {
+                    Label("Sign in with a link", systemImage: "link")
+                        .font(.subheadline.weight(.medium))
                 }
+                .padding(16)
+                .background(
+                    Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
+                .padding(.top, 32)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
             }
-            .navigationTitle("Pi Roam")
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -370,81 +595,134 @@ struct SettingsView: View {
     @State private var localPort = "7832"
     @State private var signInLink = ""
     @State private var linkError = ""
+    @State private var showingAdvanced = false
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Server") {
-                    TextField("Tailscale address", text: $address)
+                Section {
+                    TextField("Tailscale address", text: $address, prompt: Text("yourbox.your-tailnet.ts.net"))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
+                } header: {
+                    Text("Server")
+                } footer: {
+                    Text("Bare host names get https and port 48444.")
                 }
-                Section("Tunnel") {
-                    Toggle("Use embedded Tailscale node", isOn: $embedded)
-                    TextField("Device name", text: $deviceName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Local tunnel port", text: $localPort)
-                        .keyboardType(.numberPad)
-                    Text(model.tunnel.state).foregroundStyle(.secondary)
+
+                Section {
+                    Toggle("Use embedded tailnet", isOn: $embedded)
+                    DisclosureGroup("Advanced", isExpanded: $showingAdvanced) {
+                        TextField("Device name", text: $deviceName, prompt: Text("pi-roam-<model>"))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("Local port", text: $localPort)
+                            .keyboardType(.numberPad)
+                    }
+                } header: {
+                    Text("Tunnel")
+                } footer: {
+                    Text("Joins your tailnet directly. No Tailscale app needed.")
+                }
+
+                Section {
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(statusColor(model.tunnel.state))
+                            .frame(width: 8, height: 8)
+                        Text(statusTitle(model.tunnel.state))
+                        Spacer()
+                    }
                     if !model.tunnel.authUrl.isEmpty, let url = URL(string: model.tunnel.authUrl) {
                         Button("Open Tailscale sign-in page") {
                             UIApplication.shared.open(url)
                         }
                     }
                     if !model.tunnel.error.isEmpty {
-                        Text(model.tunnel.error).foregroundStyle(.red)
+                        InlineError(message: model.tunnel.error)
                     }
                     Button("Reconnect") { model.start() }
                     Button("Forget tailnet device", role: .destructive) {
                         model.forgetTunnel()
                     }
+                } header: {
+                    Text("Tunnel status")
                 }
-                Section("Sign in") {
-                    TextField("https://…/_pi-roam/sign-in/link/…", text: $signInLink)
+
+                Section {
+                    TextField("Sign-in link", text: $signInLink, prompt: Text("https://…/_pi-roam/sign-in/…"))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Sign in with link") {
-                        linkError = model.submitSignInLink(signInLink) ?? ""
+                        .keyboardType(.URL)
+                    HStack {
+                        PasteButton(payloadType: String.self) { strings in
+                            if let text = strings.first {
+                                signInLink = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                                linkError = ""
+                            }
+                        }
+                        Spacer()
+                        Button("Sign In") {
+                            linkError = model.submitSignInLink(signInLink) ?? ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(signInLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if !linkError.isEmpty {
-                        Text(linkError).foregroundStyle(.red)
+                        InlineError(message: linkError)
                     }
+                } header: {
+                    Text("Sign in")
+                } footer: {
+                    Text("Paste a link from Pi Roam (Settings, Sign-ins and security, Sign in another device).\nPi Roam \(appVersion)")
                 }
-                Section {
-                    Button("Save and reconnect") {
-                        if model.saveAndReconnect(address: address, port: port, embedded: embedded, localPort: localPort, deviceName: deviceName) {
-                            dismiss()
-                        }
-                    }
-                    if !model.errorMessage.isEmpty {
-                        Text(model.errorMessage).foregroundStyle(.red)
+
+                if !model.errorMessage.isEmpty {
+                    Section {
+                        InlineError(message: model.errorMessage)
                     }
                 }
             }
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .tint(Color("AccentColor"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        linkError = ""
+                        if model.saveAndReconnect(
+                            address: address,
+                            port: port,
+                            embedded: embedded,
+                            localPort: localPort,
+                            deviceName: deviceName
+                        ) {
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
+                }
             }
             .onAppear {
-                address = hostOf(model.config.serverUrl)
-                port = String(portOf(model.config.serverUrl))
+                address = URL(string: model.config.serverUrl)?.host ?? ""
+                port = String(URL(string: model.config.serverUrl)?.port ?? 48444)
                 embedded = model.config.useEmbeddedTailnet
                 deviceName = model.config.deviceName
                 localPort = String(model.config.localPort)
+                showingAdvanced = !model.config.deviceName.isEmpty || model.config.localPort != 7832
             }
         }
-    }
-
-    private func hostOf(_ serverUrl: String) -> String {
-        URL(string: serverUrl)?.host ?? ""
-    }
-
-    private func portOf(_ serverUrl: String) -> Int {
-        URL(string: serverUrl)?.port ?? 48444
     }
 }
