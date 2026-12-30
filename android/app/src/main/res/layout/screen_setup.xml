@@ -37,7 +37,7 @@
                 android:layout_height="72dp"
                 android:layout_gravity="center_horizontal"
                 android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_launcher_foreground" />
+                android:src="@drawable/brand_mark" />
 
             <TextView
                 android:layout_width="wrap_content"

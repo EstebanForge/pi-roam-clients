@@ -1,17 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pi Agent mark: three paths from the cdnlogo SVG (800x800 box), scaled
-     into the 108dp adaptive-icon canvas. The glyph (469.4 units) becomes
-     44dp, centered in the 66dp safe circle. -->
+<!-- Adaptive-icon foreground: the dark tile and the Pi Agent mark, with the
+     golden border coming from the gold background layer (ic_launcher_gold)
+     showing around the tile under any launcher mask. The 60dp tile with an
+     18dp corner radius stays inside the 66dp safe circle, leaving a visible
+     gold ring on circular and squircle masks alike. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <path
+        android:fillColor="#171E27"
+        android:pathData="M42,24H66A18,18 0 0 1 84,42V66A18,18 0 0 1 66,84H42A18,18 0 0 1 24,66V42A18,18 0 0 1 42,24Z" />
     <group
-        android:scaleX="0.09375"
-        android:scaleY="0.09375"
-        android:translateX="16.5"
-        android:translateY="16.5">
+        android:scaleX="0.072428"
+        android:scaleY="0.072428"
+        android:translateX="25.028"
+        android:translateY="25.028">
         <path
             android:fillColor="#F09082"
             android:pathData="M165.29,165.29H517.36V400H400V282.65H165.29Z" />

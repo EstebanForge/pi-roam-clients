@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher / splash background matches the dark surface so the app
-         opens without a color flash. -->
-    <color name="ic_launcher_bg">#0f1418</color>
+    <!-- Adaptive-icon background: shows as the golden border around the dark
+         tile in ic_launcher_foreground, matching the desktop icon. -->
+    <color name="ic_launcher_gold">#edbb57</color>
 
     <!-- Material 3 dark color roles, seeded from the Pi Roam blue (#409dd4)
          with the brand yellow kept as the tertiary accent. -->
