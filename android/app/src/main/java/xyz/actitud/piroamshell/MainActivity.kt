@@ -58,6 +58,9 @@ class MainActivity : AppCompatActivity() {
     private var webRoot: FrameLayout? = null
     private var signedOutBar: View? = null
     private var tunnelStatus: TextView? = null
+    private var tunnelDetail: TextView? = null
+    private var tunnelAuth: MaterialButton? = null
+    private var tunnelAuthUrl: String? = null
 
     // Configured server origin (https://host:port) and the origin the
     // WebView actually renders (loopback proxy in embedded mode).
@@ -188,8 +191,9 @@ class MainActivity : AppCompatActivity() {
         val gen = ++tunnelGen
         val host = serverDisplay(config)
         showTunnelScreen(
+            getString(R.string.tunnel_starting),
             if (host.isNotEmpty()) getString(R.string.tunnel_starting_host, host)
-            else getString(R.string.tunnel_starting)
+            else getString(R.string.tunnel_starting_detail)
         )
         val dir = filesDir.absolutePath + "/tsnet"
         TsnetService.start(this)
@@ -207,7 +211,11 @@ class MainActivity : AppCompatActivity() {
                         Thread.sleep(2000)
                     }
                     if (url.isNotEmpty()) {
-                        setTunnelStatus(getString(R.string.tunnel_waiting_signin))
+                        setTunnelAuth(url)
+                        setTunnelStatus(
+                            getString(R.string.tunnel_approve_title),
+                            getString(R.string.tunnel_approve_detail)
+                        )
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         for (i in 1..90) {
                             if (gen != tunnelGen) return@thread
@@ -215,21 +223,30 @@ class MainActivity : AppCompatActivity() {
                             st = Tsbridge.state()
                             if (st == "Running") break
                             if (i == 45 && st == "NeedsLogin") {
-                                setTunnelStatus(getString(R.string.tunnel_reissuing))
+                                setTunnelStatus(
+                                    getString(R.string.tunnel_approve_title),
+                                    getString(R.string.tunnel_reissuing)
+                                )
                                 Tsbridge.stop()
                                 File(dir).deleteRecursively()
                                 Tsbridge.start(dir, deviceHostname(config), config.serverUrl, config.localPort.toLong())
                                 val u2 = Tsbridge.loginURL()
                                 if (u2.isNotEmpty()) {
+                                    setTunnelAuth(u2)
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u2)))
                                 }
                             }
                         }
                     }
                 }
+                setTunnelAuth(null)
                 st = Tsbridge.state()
                 if (st != "Running") {
-                    setTunnelStatus(getString(R.string.tunnel_finishing))
+                    setTunnelStatus(
+                        getString(R.string.tunnel_starting),
+                        if (host.isNotEmpty()) getString(R.string.tunnel_finishing_detail, host)
+                        else getString(R.string.tunnel_finishing_generic)
+                    )
                     for (i in 1..120) {
                         if (gen != tunnelGen) return@thread
                         Thread.sleep(5000)
@@ -241,7 +258,10 @@ class MainActivity : AppCompatActivity() {
                 if (st == "Running") {
                     val proxy = Tsbridge.proxyURL()
                     if (proxy.isNullOrEmpty()) {
-                        setTunnelStatus(getString(R.string.tunnel_no_proxy))
+                        setTunnelStatus(
+                            getString(R.string.tunnel_error_title),
+                            getString(R.string.tunnel_no_proxy)
+                        )
                         return@thread
                     }
                     appOrigin = proxy.trimEnd('/')
@@ -250,29 +270,67 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     Log.w("PiRoam", "tunnel stuck in state $st")
-                    setTunnelStatus(getString(R.string.tunnel_stuck))
+                    setTunnelStatus(
+                        getString(R.string.tunnel_stuck_title),
+                        getString(R.string.tunnel_stuck_detail)
+                    )
                 }
             } catch (e: Exception) {
-                setTunnelStatus(getString(R.string.tunnel_error, e.message ?: "unknown"))
+                setTunnelStatus(
+                    getString(R.string.tunnel_error_title),
+                    e.message ?: "unknown"
+                )
             }
         }
     }
 
-    private fun setTunnelStatus(text: String) {
-        runOnUiThread { tunnelStatus?.text = text }
+    private fun setTunnelStatus(title: String, detail: String) {
+        runOnUiThread {
+            tunnelStatus?.text = title
+            tunnelDetail?.text = detail
+        }
     }
 
-    private fun showTunnelScreen(message: String) {
+    private fun setTunnelAuth(url: String?) {
+        tunnelAuthUrl = url
+        runOnUiThread {
+            tunnelAuth?.visibility = if (url.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun showTunnelScreen(title: String, detail: String) {
         showingSetup = false
         val view = layoutInflater.inflate(R.layout.screen_tunnel, null)
         val status = view.findViewById<TextView>(R.id.tunnel_status)
-        status.text = message
+        status.text = title
         tunnelStatus = status
+        val detailView = view.findViewById<TextView>(R.id.tunnel_detail)
+        detailView.text = detail
+        tunnelDetail = detailView
+        // Only reveal the hint if this same screen is still showing after 15 s.
+        val slow = view.findViewById<TextView>(R.id.tunnel_slow)
+        Handler(Looper.getMainLooper()).postDelayed(
+            { if (tunnelStatus === status) slow.visibility = View.VISIBLE },
+            15_000
+        )
+        val auth = view.findViewById<MaterialButton>(R.id.tunnel_auth)
+        tunnelAuth = auth
+        auth.visibility = View.GONE
+        tunnelAuthUrl = null
+        auth.setOnClickListener {
+            tunnelAuthUrl?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+        }
         view.findViewById<MaterialButton>(R.id.tunnel_stop).setOnClickListener {
             tunnelGen++
             thread { Tsbridge.stop() }
             TsnetService.stop(this)
             tunnelStatus = null
+            tunnelDetail = null
+            tunnelAuth = null
+            tunnelAuthUrl = null
+            showSetup(null, canCancel = true)
+        }
+        view.findViewById<MaterialButton>(R.id.tunnel_settings).setOnClickListener {
             showSetup(null, canCancel = true)
         }
         fitSystemBars(view)
