@@ -42,6 +42,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -94,6 +95,8 @@ class MainActivity : AppCompatActivity() {
 
     // A notification pressed while Pi was still loading opens this path once it is up.
     private var pendingGo: String? = null
+    // A webview is being (re)built (tunnel screen up): a notification press waits for it instead of an old one.
+    private var awaitingWeb = false
     // What the person has allowed for this app's notifications: "granted", "denied" or "prompt".
     @Volatile
     private var notifyPermission = "prompt"
@@ -161,14 +164,16 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (!showingSetup && web != null) syncNotifyPermission()
+        val resumed = AppConfigStore.load(this)
+        // Android 15 stops a dataSync foreground service after its daily limit: start it again while the tunnel runs.
+        if (resumed.useEmbeddedTailnet && Tsbridge.state() == "Running") TsnetService.start(this)
         // Pick up edits to config.json made while the app was backgrounded.
         if (showingSetup || web == null) return
         val mtime = AppConfigStore.file(this).lastModified()
         if (mtime != lastConfigMtime) {
             lastConfigMtime = mtime
-            val config = AppConfigStore.load(this)
-            if (config.serverUrl.isNotEmpty() && config.serverUrl != serverUrl) {
-                connect(config, null)
+            if (resumed.serverUrl.isNotEmpty() && resumed.serverUrl != serverUrl) {
+                connect(resumed, null)
             }
         }
     }
@@ -325,6 +330,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTunnelScreen(title: String, detail: String) {
         showingSetup = false
+        awaitingWeb = true
         val view = layoutInflater.inflate(R.layout.screen_tunnel, null)
         val status = view.findViewById<TextView>(R.id.tunnel_status)
         status.text = title
@@ -594,24 +600,30 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0f1115"))
         }
         // The page's bridge, for this origin's main frame alone: agent-written HTML in sandboxed iframes has no origin
-        // rule and no access to it.
-        WebViewCompat.addWebMessageListener(
-            view,
-            BRIDGE_NAME,
-            setOf(baseUrl),
-            object : WebViewCompat.WebMessageListener {
-                override fun onPostMessage(
-                    webView: WebView,
-                    message: WebMessageCompat,
-                    sourceOrigin: Uri,
-                    isMainFrame: Boolean,
-                    replyProxy: JavaScriptReplyProxy,
-                ) {
-                    if (!isMainFrame) return
-                    runOnUiThread { onBridgeMessage(message.data ?: "") }
-                }
-            },
-        )
+        // rule and no access to it. Older webviews have no message listener; the plugin then says to update the app.
+        if (bridgeSupported()) {
+            try {
+                WebViewCompat.addWebMessageListener(
+                    view,
+                    BRIDGE_NAME,
+                    setOf(baseUrl),
+                    object : WebViewCompat.WebMessageListener {
+                        override fun onPostMessage(
+                            webView: WebView,
+                            message: WebMessageCompat,
+                            sourceOrigin: Uri,
+                            isMainFrame: Boolean,
+                            replyProxy: JavaScriptReplyProxy,
+                        ) {
+                            if (!isMainFrame) return
+                            runOnUiThread { onBridgeMessage(message.data ?: "") }
+                        }
+                    },
+                )
+            } catch (_: IllegalArgumentException) {
+                // Not a usable origin for the bridge: notifications stay off here.
+            }
+        }
         web?.let { old ->
             (old.parent as? ViewGroup)?.removeView(old)
             old.destroy()
@@ -638,6 +650,7 @@ class MainActivity : AppCompatActivity() {
         @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
         loadTarget(baseUrl, serverUrl, link)
+        awaitingWeb = false
     }
 
     private fun loadTarget(baseUrl: String, serverOrigin: String?, link: String?) {
@@ -659,14 +672,13 @@ class MainActivity : AppCompatActivity() {
         return safeGo(go)
     }
 
-    private fun safeGo(go: String?): String? =
-        go?.takeIf { it == "/" || it.startsWith("/at/") || it.startsWith("/-/") }
+    private fun safeGo(go: String?): String? = NavGuard.safeNotificationPath(go)
 
     /** Opens `go` in Pi, or keeps it for when Pi is loaded. */
     private fun followNotification(go: String) {
         val base = appOrigin
         val view = web
-        if (base != null && view != null && !showingSetup) {
+        if (base != null && view != null && !showingSetup && !awaitingWeb) {
             view.loadUrl(base.trimEnd('/') + go)
         } else {
             pendingGo = go
@@ -676,13 +688,11 @@ class MainActivity : AppCompatActivity() {
     /** What the person has allowed for this app's notifications: "granted", "denied" or "prompt". UI thread. */
     private fun computeNotifyPermission(): String {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // The runtime permission isn't granted yet: "prompt". Dismissing the dialog is not a refusal; a request reports
+        // the answer.
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            val asked = prefs.getBoolean(PREF_NOTIFY_ASKED, false)
-            val rationale = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
-            return if (asked && !rationale) "denied" else "prompt"
-        }
+        ) return "prompt"
         if (!nm.areNotificationsEnabled()) return "denied"
         val channel = nm.getNotificationChannel(NOTIFY_CHANNEL)
         if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return "denied"
@@ -691,14 +701,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun notificationsAllowed(): Boolean = computeNotifyPermission() == "granted"
 
+    private fun bridgeSupported(): Boolean =
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
     /** Keeps the page and the next ones told what the person has allowed. UI thread. */
     private fun syncNotifyPermission() {
         notifyPermission = computeNotifyPermission()
         val view = web ?: return
         val origin = appOrigin ?: return
-        bridgeScript?.remove()
-        bridgeScript = WebViewCompat.addDocumentStartJavaScript(view, bridgeScript(notifyPermission), setOf(origin))
-        view.evaluateJavascript("window.__piRoamPerm = ${JSONObject.quote(notifyPermission)};", null)
+        if (!bridgeSupported()) return
+        try {
+            bridgeScript?.remove()
+            bridgeScript = WebViewCompat.addDocumentStartJavaScript(view, bridgeScript(notifyPermission), setOf(origin))
+            view.evaluateJavascript("window.__piRoamPerm = ${JSONObject.quote(notifyPermission)};", null)
+        } catch (_: IllegalArgumentException) {
+            // Not a usable origin: no bridge here.
+        }
     }
 
     /** The bridge the page sees: this origin's main frame alone, with the permission state it starts with. */
@@ -737,7 +756,6 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            prefs.edit().putBoolean(PREF_NOTIFY_ASKED, true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFY_PERM_REQ)
         } else {
             // Blocked in Android's own settings for the app or its channel.
@@ -1070,7 +1088,6 @@ class MainActivity : AppCompatActivity() {
         private const val BRIDGE_NAME = "PiRoamBridge"
         private const val NOTIFY_CHANNEL = "notify"
         private const val NOTIFY_PERM_REQ = 7004
-        private const val PREF_NOTIFY_ASKED = "notify-asked"
         private const val TAG = "PiRoam"
         private const val WEB_TAG = "PiRoamWeb"
         const val PROBE_SCHEME = "piroam-probe"

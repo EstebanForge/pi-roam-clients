@@ -87,4 +87,14 @@ class NavGuardTest {
         assertNull(NavGuard.normalizeServerUrl("ftp://box.ts.net"))
         assertNull(NavGuard.normalizeServerUrl("not a url"))
     }
+
+    @Test
+    fun `notification paths stay inside the app's pages`() {
+        assertEquals("/", NavGuard.safeNotificationPath("/"))
+        assertEquals("/at/w/abc", NavGuard.safeNotificationPath("/at/w/abc"))
+        assertEquals("/-/~inbox/1?app=pi.coding.app", NavGuard.safeNotificationPath("/-/~inbox/1?app=pi.coding.app"))
+        for (bad in listOf(null, "", "//evil.example", "/at", "/other", "https://evil.example/", "/at/../../x", "pi:abc")) {
+            assertNull(bad, NavGuard.safeNotificationPath(bad))
+        }
+    }
 }

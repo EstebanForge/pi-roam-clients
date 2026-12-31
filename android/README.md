@@ -48,7 +48,7 @@ The app registers as a new tailnet device named `pi-roam-<model>` (or `device_na
 
 Pi Roam's Notify plugin shows notifications through the app's `PiRoamApp` bridge (`notifyCapable`, `notifyPermission`, `requestNotifyPermission`, `notify`, `tidy`, `notifyOff`). The bridge is injected only for the configured origin's main frame, through `WebViewCompat.addWebMessageListener` and a document-start script, so agent-written HTML in sandboxed iframes cannot reach it. A press opens the path the note names (`/`, `/at/` or `/-/`). Android 13+ asks for the `POST_NOTIFICATIONS` permission when the plugin turns notifications on.
 
-Limits: notifications arrive only while the app's process and webview are alive. The embedded tunnel's foreground service keeps them so while backgrounded (Back at the root puts the app away rather than finishing it), but Android 15 caps `dataSync` foreground services at about 6 hours a day, `use_embedded_tailnet` off stops the service, and swiping the app from Recents stops them until it is opened again.
+Limits: notifications arrive only while the app's process and webview are alive. The embedded tunnel's foreground service keeps them so while backgrounded (Back at the root puts the app away rather than finishing it), but Android 15 caps `dataSync` foreground services at about 6 hours a day (the service is started again when the app comes back to the foreground while the tunnel runs), `use_embedded_tailnet` off has no foreground service, and swiping the app from Recents stops them until it is opened again.
 
 ## Build
 

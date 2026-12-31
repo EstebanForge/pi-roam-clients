@@ -64,6 +64,18 @@ object NavGuard {
         return null
     }
 
+    /**
+     * The in-app path a pressed notification may open: `/`, `/at/…` or `/-/…`. Never an absolute address, a
+     * protocol-relative one or another page of Pi.
+     */
+    fun safeNotificationPath(go: String?): String? {
+        if (go == null || go.isEmpty()) return null
+        if (go == "/") return go
+        if (!go.startsWith("/at/") && !go.startsWith("/-/")) return null
+        if (go.contains("\\") || go.contains("//") || go.split('/').any { it == ".." || it == "." }) return null
+        return go
+    }
+
     /** Path, query and fragment of an absolute URI, still percent-encoded. */
     fun relativePart(target: URI): String {
         val sb = StringBuilder(target.rawPath?.takeIf { it.isNotEmpty() } ?: "/")
