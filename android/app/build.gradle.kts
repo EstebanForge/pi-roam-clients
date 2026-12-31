@@ -62,5 +62,6 @@ dependencies {
     // WebView shell itself stays framework-only.
     implementation(libs.material)
     implementation(libs.appcompat)
+    implementation(libs.webkit)
     testImplementation("junit:junit:4.13.2")
 }

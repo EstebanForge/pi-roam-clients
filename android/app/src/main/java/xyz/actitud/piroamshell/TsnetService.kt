@@ -60,6 +60,11 @@ class TsnetService : Service() {
         return START_STICKY
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     companion object {
         const val ACTION_STOP = "xyz.actitud.piroamshell.TSNET_STOP"
         private const val CHANNEL = "tsnet"

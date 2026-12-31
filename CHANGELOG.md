@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased] - 0.3.0
 
+### Added
+
+- Android: the webview exposes a `PiRoamApp` notifications bridge (`notifyCapable`, `notifyPermission`, `requestNotifyPermission`, `notify`, `tidy`, `notifyOff`) to Pi Roam's origin and main frame only, through `WebViewCompat.addWebMessageListener` and a document-start script, so the Notify plugin can show and tidy native notifications while the app's tunnel service keeps it alive. Adds the `POST_NOTIFICATIONS` permission (asked on Android 13+), a notification channel, and tap-to-open navigation to the note's path (restricted to `/`, `/at/` and `/-/`, read once). Back at the root now puts the app away instead of finishing it, and the old webview is destroyed when replaced and in `onDestroy`.
+- Android: the tunnel service handles Android 15's `dataSync` timeout (`onTimeout`).
+
 ### Changed
 
 - The desktop, Android and iOS clients now live in one repository, `pi-roam-clients`, and share one version. 0.3.0 is the first shared number: it is above desktop 0.1.0 and Android 0.2.3.

@@ -2,6 +2,10 @@ package xyz.actitud.piroamshell
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,6 +13,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,12 +38,18 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import org.json.JSONArray
+import org.json.JSONObject
 import tsbridge.Tsbridge
 import java.io.File
 import java.io.IOException
@@ -81,6 +92,14 @@ class MainActivity : AppCompatActivity() {
     private val probeExecutor = Executors.newSingleThreadExecutor()
     private var probeGen = 0
 
+    // A notification pressed while Pi was still loading opens this path once it is up.
+    private var pendingGo: String? = null
+    // What the person has allowed for this app's notifications: "granted", "denied" or "prompt".
+    @Volatile
+    private var notifyPermission = "prompt"
+    private var bridgeScript: ScriptHandler? = null
+    private var errorShown = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -94,13 +113,14 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
                 val w = web
-                if (w != null && w.canGoBack()) w.goBack() else finish()
+                if (w != null && w.canGoBack()) w.goBack() else moveTaskToBack(true)
             }
         })
         AppConfigStore.ensureTemplate(this)
         lastConfigMtime = AppConfigStore.file(this).lastModified()
         var config = AppConfigStore.load(this)
 
+        pendingGo = notificationGo(intent) ?: safeGo(savedInstanceState?.getString(EXTRA_GO))
         val link = signInLinkFrom(intent)
         if (link != null) {
             pendingSignInUrl = link
@@ -131,11 +151,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val link = signInLinkFrom(intent)
-        if (link != null) handleSignInLink(link)
+        if (link != null) {
+            handleSignInLink(link)
+            return
+        }
+        notificationGo(intent)?.let { followNotification(it) }
     }
 
     override fun onResume() {
         super.onResume()
+        if (!showingSetup && web != null) syncNotifyPermission()
         // Pick up edits to config.json made while the app was backgrounded.
         if (showingSetup || web == null) return
         val mtime = AppConfigStore.file(this).lastModified()
@@ -568,7 +593,31 @@ class MainActivity : AppCompatActivity() {
             }
             setBackgroundColor(Color.parseColor("#0f1115"))
         }
+        // The page's bridge, for this origin's main frame alone: agent-written HTML in sandboxed iframes has no origin
+        // rule and no access to it.
+        WebViewCompat.addWebMessageListener(
+            view,
+            BRIDGE_NAME,
+            setOf(baseUrl),
+            object : WebViewCompat.WebMessageListener {
+                override fun onPostMessage(
+                    webView: WebView,
+                    message: WebMessageCompat,
+                    sourceOrigin: Uri,
+                    isMainFrame: Boolean,
+                    replyProxy: JavaScriptReplyProxy,
+                ) {
+                    if (!isMainFrame) return
+                    runOnUiThread { onBridgeMessage(message.data ?: "") }
+                }
+            },
+        )
+        web?.let { old ->
+            (old.parent as? ViewGroup)?.removeView(old)
+            old.destroy()
+        }
         web = view
+        syncNotifyPermission()
         val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0f1115")) }
         root.addView(view, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -592,12 +641,188 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadTarget(baseUrl: String, serverOrigin: String?, link: String?) {
-        val target = if (link != null) {
-            NavGuard.resolveInApp(baseUrl, serverOrigin, link) ?: baseUrl
-        } else {
-            baseUrl
+        errorShown = false
+        val go = pendingGo
+        val target = when {
+            link != null -> NavGuard.resolveInApp(baseUrl, serverOrigin, link) ?: baseUrl
+            go != null -> baseUrl.trimEnd('/') + go
+            else -> baseUrl
         }
         web?.loadUrl(target)
+    }
+
+    /** The path a pressed notification leads to, when only one of ours opened the app. */
+    private fun notificationGo(intent: Intent?): String? {
+        val go = intent?.getStringExtra(EXTRA_GO) ?: return null
+        // Read once: a launch from Recents or a recreation doesn't open it again.
+        intent.removeExtra(EXTRA_GO)
+        return safeGo(go)
+    }
+
+    private fun safeGo(go: String?): String? =
+        go?.takeIf { it == "/" || it.startsWith("/at/") || it.startsWith("/-/") }
+
+    /** Opens `go` in Pi, or keeps it for when Pi is loaded. */
+    private fun followNotification(go: String) {
+        val base = appOrigin
+        val view = web
+        if (base != null && view != null && !showingSetup) {
+            view.loadUrl(base.trimEnd('/') + go)
+        } else {
+            pendingGo = go
+        }
+    }
+
+    /** What the person has allowed for this app's notifications: "granted", "denied" or "prompt". UI thread. */
+    private fun computeNotifyPermission(): String {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val asked = prefs.getBoolean(PREF_NOTIFY_ASKED, false)
+            val rationale = shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
+            return if (asked && !rationale) "denied" else "prompt"
+        }
+        if (!nm.areNotificationsEnabled()) return "denied"
+        val channel = nm.getNotificationChannel(NOTIFY_CHANNEL)
+        if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return "denied"
+        return "granted"
+    }
+
+    private fun notificationsAllowed(): Boolean = computeNotifyPermission() == "granted"
+
+    /** Keeps the page and the next ones told what the person has allowed. UI thread. */
+    private fun syncNotifyPermission() {
+        notifyPermission = computeNotifyPermission()
+        val view = web ?: return
+        val origin = appOrigin ?: return
+        bridgeScript?.remove()
+        bridgeScript = WebViewCompat.addDocumentStartJavaScript(view, bridgeScript(notifyPermission), setOf(origin))
+        view.evaluateJavascript("window.__piRoamPerm = ${JSONObject.quote(notifyPermission)};", null)
+    }
+
+    /** The bridge the page sees: this origin's main frame alone, with the permission state it starts with. */
+    private fun bridgeScript(state: String): String = """
+        (() => {
+          const bridge = window.$BRIDGE_NAME;
+          if (!bridge) return;
+          window.__piRoamPerm = ${JSONObject.quote(state)};
+          const send = (message) => { try { bridge.postMessage(JSON.stringify(message)); } catch (error) {} };
+          window.PiRoamApp = {
+            notifyCapable: () => true,
+            notifyPermission: () => window.__piRoamPerm || "prompt",
+            requestNotifyPermission: () => send({ kind: "permission" }),
+            notify: (title, body, tag, go, n) => {
+              send({ kind: "notify", title: title, body: body, tag: tag, go: go, n: n });
+              return true;
+            },
+            tidy: (tags, keep) => send({ kind: "tidy", tags: tags, keep: keep }),
+            notifyOff: () => send({ kind: "off" }),
+          };
+        })();
+    """.trimIndent()
+
+    private fun answerNotifyPermission(granted: Boolean) {
+        web?.evaluateJavascript(
+            "window.__piRoamNotifyPermission && window.__piRoamNotifyPermission(${if (granted) "true" else "false"})",
+            null,
+        )
+    }
+
+    private fun requestNotifyPermission() {
+        if (computeNotifyPermission() == "granted") {
+            answerNotifyPermission(true)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean(PREF_NOTIFY_ASKED, true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), NOTIFY_PERM_REQ)
+        } else {
+            // Blocked in Android's own settings for the app or its channel.
+            answerNotifyPermission(false)
+        }
+    }
+
+    /** A message from the page's bridge; the listener has already checked the origin and the main frame. */
+    private fun onBridgeMessage(data: String) {
+        val message = try {
+            JSONObject(data)
+        } catch (_: Exception) {
+            return
+        }
+        when (message.optString("kind")) {
+            "permission" -> requestNotifyPermission()
+            "notify" -> showBridgeNotification(
+                message.optString("title"),
+                message.optString("body"),
+                message.optString("tag"),
+                message.optString("go"),
+                message.optLong("n"),
+            )
+            "tidy" -> tidyBridgeNotifications(message.optString("tags"), message.optString("keep"))
+            "off" -> clearBridgeNotifications()
+        }
+    }
+
+    private fun ensureNotifyChannel(nm: NotificationManager) {
+        if (nm.getNotificationChannel(NOTIFY_CHANNEL) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(NOTIFY_CHANNEL, "Notifications", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When something needs you or is done"
+            },
+        )
+    }
+
+    private fun showBridgeNotification(title: String, body: String, tag: String, go: String, n: Long) {
+        if (tag.isEmpty() || !notificationsAllowed()) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureNotifyChannel(nm)
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setData(Uri.fromParts("piroam-notify", tag, null))
+            .putExtra(EXTRA_GO, safeGo(go) ?: "/")
+        val pending = PendingIntent.getActivity(
+            this,
+            tag.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = Notification.Builder(this, NOTIFY_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(title.ifEmpty { "Pi Roam" })
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+        if (n > 0) builder.setWhen(n).setShowWhen(true)
+        if (body.isNotEmpty()) builder.setContentText(body)
+        nm.notify(tag, 0, builder.build())
+    }
+
+    private fun tidyBridgeNotifications(tagsJson: String, keep: String) {
+        val wanted = mutableSetOf<String>()
+        try {
+            val array = JSONArray(tagsJson.ifEmpty { "[]" })
+            for (i in 0 until array.length()) wanted.add(array.optString(i))
+        } catch (_: Exception) {
+            return
+        }
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        for (shown in nm.activeNotifications) {
+            val tag = shown.tag ?: continue
+            if (shown.notification.channelId != NOTIFY_CHANNEL) continue
+            if (tag == keep || wanted.contains(tag)) continue
+            nm.cancel(tag, shown.id)
+        }
+    }
+
+    private fun clearBridgeNotifications() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        for (shown in nm.activeNotifications) {
+            val tag = shown.tag ?: continue
+            if (shown.notification.channelId != NOTIFY_CHANNEL) continue
+            nm.cancel(tag, shown.id)
+        }
     }
 
     private fun showSignInDialog() {
@@ -660,6 +885,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (!errorShown) pendingGo = null
                 checkSignedOut(view)
             }
 
@@ -710,6 +936,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showError(view: WebView, failedUrl: String) {
         Log.i(WEB_TAG, "main frame failed: $failedUrl")
+        errorShown = true
         view.post {
             view.loadDataWithBaseURL(failedUrl, loadErrorHtml(), "text/html", "utf-8", null)
             startProbe()
@@ -739,7 +966,7 @@ class MainActivity : AppCompatActivity() {
                     if (ok) {
                         Log.i(WEB_TAG, "probe ok; reloading")
                         setStatus("Loading…")
-                        web?.loadUrl(url)
+                        loadTarget(appOrigin ?: url, serverUrl, null)
                     } else {
                         setStatus("Still unreachable. Retrying…")
                         probeHandler.postDelayed({ attempt(tries - 1) }, 2000)
@@ -787,6 +1014,11 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFY_PERM_REQ) {
+            syncNotifyPermission()
+            answerNotifyPermission(notificationsAllowed())
+            return
+        }
         if (requestCode != micWebReq) return
         val req = pendingWebMic
         pendingWebMic = null
@@ -818,8 +1050,27 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingGo?.let { outState.putString(EXTRA_GO, it) }
+    }
+
+    override fun onDestroy() {
+        web?.let { old ->
+            (old.parent as? ViewGroup)?.removeView(old)
+            old.destroy()
+        }
+        web = null
+        super.onDestroy()
+    }
+
     companion object {
         const val ACTION_SETTINGS = "xyz.actitud.piroamshell.action.SETTINGS"
+        const val EXTRA_GO = "xyz.actitud.piroamshell.NOTIFY_GO"
+        private const val BRIDGE_NAME = "PiRoamBridge"
+        private const val NOTIFY_CHANNEL = "notify"
+        private const val NOTIFY_PERM_REQ = 7004
+        private const val PREF_NOTIFY_ASKED = "notify-asked"
         private const val TAG = "PiRoam"
         private const val WEB_TAG = "PiRoamWeb"
         const val PROBE_SCHEME = "piroam-probe"

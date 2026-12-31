@@ -3,10 +3,12 @@ agp = "8.7.0"
 kotlin = "2.4.10"
 appcompat = "1.7.0"
 material = "1.13.0"
+webkit = "1.18.0"
 
 [libraries]
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
